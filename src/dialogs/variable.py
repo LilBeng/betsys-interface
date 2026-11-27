@@ -32,7 +32,7 @@ from betsys import (
     EncounterCode,
     get_encounter_name,
     Interval,
-    BET_TYPE,
+    BetType,
     StatisticVar,
     FEventStatusCode,
     get_event_status_name,
@@ -177,7 +177,7 @@ class BaseH2HDialog(BaseVarDialog):
             return timedelta(days=self._period.value())
 
     @property
-    def bet(self) -> BET_TYPE:
+    def bet(self) -> BetType:
         return self._bet_stacked.bet
 
     @Slot()
@@ -685,7 +685,7 @@ class TableFormDialog(BaseVarDialog):
             return self._interval_layout.interval
 
     @property
-    def bet(self) -> BET_TYPE:
+    def bet(self) -> BetType:
         return self._bet_stacked.bet
 
     @Slot()

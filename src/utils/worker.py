@@ -25,6 +25,8 @@ class Worker(QObject):
         self._thread.started.connect(self._run)
 
     def start(self, callback: Optional[Callable], func: Callable, *args, **kwargs) -> None:
+        self.is_running = True
+
         self._callback = callback
         self._func = func
         self._args = args if args else ()
@@ -37,8 +39,6 @@ class Worker(QObject):
 
     def _run(self) -> None:
         try:
-            self.is_running = True
-
             self.started.emit()
             result = self._func(*self._args, **self._kwargs)
             self._finished.emit(result)

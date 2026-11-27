@@ -1,7 +1,7 @@
 from typing import Optional
 
 from PySide6.QtWidgets import QStackedLayout, QGroupBox, QWidget
-from betsys import BET_TYPE, BetCode, MatchCode
+from betsys import BetType, BetCode, MatchCode
 
 from src.layouts.bet import (
     OverUnderLayout,
@@ -16,7 +16,7 @@ class _BetGroupBox(QGroupBox):
     def __init__(
             self,
             layout: callable,
-            bet: BET_TYPE,
+            bet: BetType,
             all_events: bool = True,
             match_code: Optional[MatchCode] = None,
             *args, **kwargs
@@ -28,14 +28,14 @@ class _BetGroupBox(QGroupBox):
         self.setLayout(layout(bet, all_events, match_code))
 
     @property
-    def bet(self) -> BET_TYPE:
+    def bet(self) -> BetType:
         return self.layout().bet # noqa
 
 
 class BetStackedLayout(QStackedLayout):
     def __init__(
             self,
-            bet: Optional[BET_TYPE] = None,
+            bet: Optional[BetType] = None,
             all_events: bool = True,
             match_code: Optional[MatchCode] = None,
             parent_widget: Optional[QWidget] = None,
@@ -58,7 +58,7 @@ class BetStackedLayout(QStackedLayout):
             self.set_current_widget(bet.bet_code)
 
     @property
-    def bet(self) -> BET_TYPE:
+    def bet(self) -> BetType:
         return self.currentWidget().bet # noqa
 
     def set_current_widget(self, bet_code: BetCode) -> None:

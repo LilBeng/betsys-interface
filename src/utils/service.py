@@ -15,7 +15,9 @@ from betsys import (
     get_driver_name,
     MatchDetails,
     MatchCode,
-    EventCode
+    EventCode,
+    MultiSignal,
+    ObjectTypeCode
 )
 from betsys.driver.base import Information
 from qasync import asyncSlot
@@ -49,12 +51,14 @@ class SportEventService(QObject):
     update_progress = pysideSignal(int, int, DriverCode)
 
     signal_event = pysideSignal(EventCode, Signal, MatchDetails, DriverCode)
+    multi_signal_event = pysideSignal(EventCode, MultiSignal, list, list, DriverCode)
     match_event = pysideSignal(EventCode, MatchDetails, DriverCode)
 
     def __init__(
             self,
             db_context: DBContext,
             multi_driver_config: MultiDriverConfig,
+            num_workers: int = len(DriverCode),
             *args,
             **kwargs
     ) -> None:
@@ -67,8 +71,13 @@ class SportEventService(QObject):
         self._timer.timeout.connect(self._fetch_worker)
         self._timer.start(300)
 
-        self._thread = QThread()
-        self._worker = Worker(self._thread)
+        self._active_tasks = []
+
+        self._workers = []
+        for _ in range(num_workers):
+            thread = QThread()
+            worker = Worker(thread)
+            self._workers.append(worker)
 
     @staticmethod
     def get_name(cls: object, prop: callable) -> Optional[str]:
@@ -133,16 +142,35 @@ class SportEventService(QObject):
             signal_responses = worker.get_signals()
             for response in signal_responses:
                 _logger.info(
-                    f"Sender {response.sender} - get signal "
+                    f"Sender {response.sender} - get signal response "
                     f"(event_code={response.event_code}, "
-                    f"driver_code={response.driver_code}, "
-                    f"obj - {"signal" if bool(response.signal) else "match"})"
+                    f"driver_code={response.driver_code})"
+                )
+                self.signal_event.emit(response.event_code, response.signal, response.match, response.driver_code)
+
+            multi_signal_responses = worker.get_multi_signals()
+            for response in multi_signal_responses:
+                _logger.info(
+                    f"Sender {response.sender} - get multi signal response "
+                    f"(event_code={response.event_code}, "
+                    f"driver_code={response.driver_code})"
+                )
+                self.multi_signal_event.emit(
+                    response.event_code,
+                    response.multi_signal,
+                    response.signals,
+                    response.matches,
+                    response.driver_code
                 )
 
-                if response.signal:
-                    self.signal_event.emit(response.event_code, response.signal, response.details, response.driver_code)
-                else:
-                    self.match_event.emit(response.event_code, response.details, response.driver_code)
+            match_responses = worker.get_matches()
+            for response in match_responses:
+                _logger.info(
+                    f"Sender {response.sender} - get match response "
+                    f"(event_code={response.event_code}, "
+                    f"driver_code={response.driver_code})"
+                )
+                self.match_event.emit(response.event_code, response.match, response.driver_code)
 
             progress_responses = worker.get_progress()
             for response in progress_responses:
@@ -150,6 +178,8 @@ class SportEventService(QObject):
 
             del entry_logs
             del signal_responses
+            del multi_signal_responses
+            del match_responses
             del progress_responses
 
     def _check_driver(self, driver_code: DriverCode, is_running: bool = True) -> bool:
@@ -183,9 +213,14 @@ class SportEventService(QObject):
         return True
 
     def _start_thread(self, callback: Optional[Callable], func: Callable, *args) -> None:
-        if not self._worker.is_running:
-            self._worker.start(callback, func, *args)
-        else:
+        is_running_task = False
+        for worker in self._workers:
+            if not worker.is_running:
+                is_running_task = True
+                worker.start(callback, func, *args)
+                break
+
+        if not is_running_task:
             self.status_message.emit(self.tr("Дождитесь завершения предыдущего действия"))
 
     def _remove_signals(self, signal_ids: list[str], driver_code: DriverCode) -> None:
@@ -200,7 +235,8 @@ class SportEventService(QObject):
             response = self._get_response(
                 worker,
                 CheckPoint.__name__,
-                CheckPoint.remove_signals.__name__,
+                CheckPoint.remove_objects.__name__,
+                ObjectTypeCode.SIGNAL,
                 signal_ids
             )
             if response:
@@ -251,6 +287,9 @@ class SportEventService(QObject):
                 else:
                     _logger.warning(f"Driver (code={driver_code}) not running")
 
+                    # worker.shutdown()
+
+                    # del self.workers[driver_code]
             else:
                 q_date = DatePickerDialog.get_date(parent=self.parent())
                 if q_date:
@@ -262,6 +301,10 @@ class SportEventService(QObject):
 
                     worker.call_method(SportEventDriver.__name__, SportEventDriver.run.__name__, started_date)
                 else:
+                    # worker.shutdown()
+
+                    # del self.workers[driver_code]
+
                     _logger.warning(f"Driver (code={driver_code}) not running")
 
     @Slot()
@@ -294,7 +337,9 @@ class SportEventService(QObject):
 
                             response.result.save(file_path)
 
-                            worker.driver = None
+                            # worker.shutdown()
+
+                            # del self.workers[driver_code]
 
                             self.update_progress.emit(1, 1, driver_code)
 
@@ -327,7 +372,9 @@ class SportEventService(QObject):
                     SportEventDriver.stop.__name__,
                 )
 
-                worker.driver = None
+                # worker.shutdown()
+
+                # del self.workers[driver_code]
 
                 self.status_message.emit(
                     self.tr("Драйвер «{}» остановлен").format(get_driver_name(driver_code, AppLang.code))
@@ -335,6 +382,7 @@ class SportEventService(QObject):
 
         else:
             _logger.warning(f"Driver (code={driver_code}) not found")
+
             self.status_message.emit(
                 self.tr("Драйвер «{}» не работает").format(get_driver_name(driver_code, AppLang.code))
             )
@@ -574,29 +622,6 @@ class SportEventService(QObject):
     def remove_signals(self, callback: Callable, signal_ids: list[str], driver_code: DriverCode) -> None:
         self._start_thread(callback, self._remove_signals, signal_ids, driver_code)
 
-    def fing_signal_ids(self, callback: Callable) -> None:
-        """
-        Получить идентификаторы всех сигналов.
-
-        :return: Список идентификаторов.
-        """
-        def get_signals() -> list[str]:
-            signals_id = []
-            for worker in self.workers.values():
-                response = self._get_response(
-                    worker,
-                    CheckPoint.__name__,
-                    "signals"
-                )
-                if response and response.result:
-                    for signal_id, signal in response.result.items():
-                        if signal.is_active:
-                            signals_id.append(signal_id)
-
-            return signals_id
-
-        self._start_thread(callback, get_signals)
-
     @Slot()
     def run(self, driver_code: DriverCode, is_checkpoint: bool) -> None:
         config = self.multi_driver_config.config.get(driver_code)
@@ -614,10 +639,6 @@ class SportEventService(QObject):
         self.workers[driver_code] = worker
 
         worker.start()
-
-        self.status_message.emit(
-            self.tr("Драйвер «{}» инициализирован").format(get_driver_name(driver_code, AppLang.code))
-        )
 
         self._run((True, driver_code, is_checkpoint))
 

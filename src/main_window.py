@@ -4,7 +4,7 @@ from functools import partial
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import Qt, QSettings, QByteArray, Slot, QPoint, QThread, QSize
+from PySide6.QtCore import Qt, QSettings, QByteArray, Slot, QPoint, QSize, QThread
 from PySide6.QtGui import QIcon, QCloseEvent, QScreen
 from PySide6.QtWidgets import (
     QMainWindow,
@@ -235,8 +235,13 @@ class MainWindow(QMainWindow):
             signals = self.menu_bar.addMenu(self.tr("Сигналы"))
             signals.addActions(
                 [
-                    self.driver_tool_bar.remove_finished_signals,
-                    self.driver_tool_bar.print_signals
+                    self.driver_tool_bar.select_all_signals,
+                    self.driver_tool_bar.unselect_all_signals,
+                    signals.addSeparator(),
+                    self.driver_tool_bar.delete_signals,
+                    self.driver_tool_bar.print_signals,
+                    signals.addSeparator(),
+                    self.driver_tool_bar.create_multi_signal
                 ]
             )
 
@@ -357,7 +362,7 @@ class MainWindow(QMainWindow):
             self.driver_tool_bar.select_all_signals.triggered.connect(self._signal_border.select_all)
             self.driver_tool_bar.unselect_all_signals.triggered.connect(self._signal_border.unselect_all)
             self.driver_tool_bar.delete_signals.triggered.connect(self._signal_border.delete_signals)
-            self.driver_tool_bar.remove_finished_signals.triggered.connect(self._signal_border.remove_finished_signals)
+            self.driver_tool_bar.create_multi_signal.triggered.connect(self._signal_border.create_multi_signal)
             self.driver_tool_bar.print_signals.triggered.connect(self._signal_border.print_signals)
 
             index = self._tab_widget.addTab(
@@ -491,8 +496,14 @@ class MainWindow(QMainWindow):
         :param position: Позиция.
         """
         context_menu = QMenu(self)
-        context_menu.addAction(self.driver_tool_bar.remove_finished_signals)
+
+        context_menu.addAction(self.driver_tool_bar.select_all_signals)
+        context_menu.addAction(self.driver_tool_bar.unselect_all_signals)
+        context_menu.addSeparator()
+        context_menu.addAction(self.driver_tool_bar.delete_signals)
         context_menu.addAction(self.driver_tool_bar.print_signals)
+        context_menu.addSeparator()
+        context_menu.addAction(self.driver_tool_bar.create_multi_signal)
         context_menu.exec(self._signal_border.mapToGlobal(position))
 
     @Slot()
@@ -522,7 +533,12 @@ class MainWindow(QMainWindow):
                     self.show_message(self.tr("Вкладка с информацией уже открыта"))
                     return None
 
-        await self.add_tab(driver_code)
+        if BetSysService.service.workers.get(driver_code):
+            await self.add_tab(driver_code)
+        else:
+            self.show_message(
+                self.tr("Драйвер «{}» не инициализирован").format(get_driver_name(driver_code, AppLang.code))
+            )
 
     @asyncSlot()
     async def add_tab(self, driver_code: DriverCode) -> None:

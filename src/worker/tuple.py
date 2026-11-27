@@ -2,7 +2,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Optional, Any
 
-from betsys import DriverCode, MatchDetails, Signal, EventCode
+from betsys import DriverCode, MatchDetails, Signal, EventCode, MultiSignal
 
 from src.worker.code import StatusCode
 
@@ -40,8 +40,26 @@ class WorkerResponse:
 class SignalResponse:
     sender: str
     event_code: EventCode
-    signal: Optional[Signal]
-    details: MatchDetails
+    signal: Signal
+    match: MatchDetails
+    driver_code: DriverCode
+
+
+@dataclass
+class MultiSignalResponse:
+    sender: str
+    event_code: EventCode
+    multi_signal: MultiSignal
+    signals: list[Signal]
+    matches: list[MatchDetails]
+    driver_code: DriverCode
+
+
+@dataclass
+class MatchResponse:
+    sender: str
+    event_code: EventCode
+    match: MatchDetails
     driver_code: DriverCode
 
 

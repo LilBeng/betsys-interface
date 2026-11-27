@@ -6,7 +6,7 @@ import time
 import uuid
 from functools import partial
 from multiprocessing import Process, Queue
-from typing import Optional, Union
+from typing import Optional, Union, Any
 
 from betsys import (
     DriverCode,
@@ -18,12 +18,19 @@ from betsys import (
     CheckPoint,
     MatchDetails,
     Signal,
-    EventCode
+    EventCode, MultiSignal
 )
 
 from src.worker.code import StatusCode
 from src.worker.handler import QueueHandler
-from src.worker.tuple import WorkerResponse, SignalResponse, LogEntry, ProgressResponse
+from src.worker.tuple import (
+    WorkerResponse,
+    SignalResponse,
+    LogEntry,
+    ProgressResponse,
+    MatchResponse,
+    MultiSignalResponse
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -48,6 +55,8 @@ class WorkerDriverProcess(object):
         self.resources_queue = Queue(maxsize=maxsize)
         self.logging_queue = Queue(maxsize=maxsize)
         self.signals_queue = Queue(maxsize=maxsize)
+        self.multi_signals_queue = Queue(maxsize=maxsize)
+        self.matches_queue = Queue(maxsize=maxsize)
         self.progress_queue = Queue(maxsize=maxsize)
 
         self._process = Process(
@@ -57,6 +66,8 @@ class WorkerDriverProcess(object):
                 self.resources_queue,
                 self.logging_queue,
                 self.signals_queue,
+                self.multi_signals_queue,
+                self.matches_queue,
                 self.progress_queue
             )
         )
@@ -76,7 +87,9 @@ class WorkerDriverProcess(object):
             commands_queue: Queue,
             resources_queue: Queue,
             logging_queue: Queue,
-            signal_queue: Queue,
+            signals_queue: Queue,
+            multi_signals_queue: Queue,
+            matches_queue: Queue,
             progress_queue: Queue
     ) -> None:
         """Точка входа для процесса"""
@@ -91,8 +104,22 @@ class WorkerDriverProcess(object):
             db_context = DBContext(self._db_config)
 
             self._driver = SportEventDriver(self._driver_code, db_context, self._driver_config)
-            self._driver.event.connect(partial(self._connected_signal, signal_queue), weak=False)
-            self._driver.progress_updated.connect(partial(self._connected_progress, progress_queue), weak=False)
+            self._driver.signal_event.connect(
+                partial(self._connected_signal, signals_queue),
+                weak=False
+            )
+            self._driver.multi_signal_event.connect(
+                partial(self._connected_multi_signal, multi_signals_queue),
+                weak=False
+            )
+            self._driver.match_event.connect(
+                partial(self._connected_match_signal, matches_queue),
+                weak=False
+            )
+            self._driver.progress_updated.connect(
+                partial(self._connected_progress, progress_queue),
+                weak=False
+            )
 
             loop.create_task(self._command_listener(commands_queue, resources_queue))
 
@@ -106,8 +133,8 @@ class WorkerDriverProcess(object):
             signal_queue: Queue,
             sender: str,
             code: EventCode,
-            signal: Optional[Signal],
-            details: MatchDetails,
+            signal: Signal,
+            match: MatchDetails,
             driver_code: DriverCode
     ) -> None:
         signal_queue.put(
@@ -115,7 +142,45 @@ class WorkerDriverProcess(object):
                 sender=sender,
                 event_code=code,
                 signal=signal,
-                details=details,
+                match=match,
+                driver_code=driver_code
+            )
+        )
+
+    @staticmethod
+    async def _connected_multi_signal(
+            multi_signals_queue: Queue,
+            sender: str,
+            code: EventCode,
+            multi_signal: MultiSignal,
+            signals: list[Signal],
+            matches: list[MatchDetails],
+            driver_code: DriverCode
+    ) -> None:
+        multi_signals_queue.put(
+            MultiSignalResponse(
+                sender=sender,
+                event_code=code,
+                multi_signal=multi_signal,
+                signals=signals,
+                matches=matches,
+                driver_code=driver_code
+            )
+        )
+
+    @staticmethod
+    async def _connected_match_signal(
+            matches_queue: Queue,
+            sender: str,
+            code: EventCode,
+            match: MatchDetails,
+            driver_code: DriverCode
+    ) -> None:
+        matches_queue.put(
+            MatchResponse(
+                sender=sender,
+                event_code=code,
+                match=match,
                 driver_code=driver_code
             )
         )
@@ -136,6 +201,16 @@ class WorkerDriverProcess(object):
                 driver_code=driver_code
             )
         )
+
+    @staticmethod
+    def _get_signals(_queue: Queue) -> list[Any]:
+        signals = []
+        try:
+            while True:
+                signals.append(_queue.get_nowait())
+        except queue.Empty:
+            pass
+        return signals
 
     async def _command_listener(self, commands_queue: Queue, resources_queue: Queue) -> None:
         """
@@ -178,7 +253,7 @@ class WorkerDriverProcess(object):
 
             await asyncio.sleep(0.05)
 
-    def call_method(self, target_name: str, method_name: str, *args, **kwargs):
+    def call_method(self, target_name: str, method_name: str, *args, **kwargs) -> uuid.UUID:
         """
         Вызвать метод.
         """
@@ -213,22 +288,19 @@ class WorkerDriverProcess(object):
             self.process.close()
 
     def get_logs(self) -> list[LogEntry]:
-        logs = []
-        try:
-            while True:
-                logs.append(self.logging_queue.get_nowait())
-        except queue.Empty:
-            pass
-        return logs
+        return self._get_signals(self.logging_queue)
 
     def get_signals(self) -> list[SignalResponse]:
-        signals = []
-        try:
-            while True:
-                signals.append(self.signals_queue.get_nowait())
-        except queue.Empty:
-            pass
-        return signals
+        return self._get_signals(self.signals_queue)
+
+    def get_multi_signals(self) -> list[MultiSignalResponse]:
+        return self._get_signals(self.multi_signals_queue)
+
+    def get_matches(self) -> list[MatchResponse]:
+        return self._get_signals(self.matches_queue)
+
+    def get_progress(self) -> list[ProgressResponse]:
+        return self._get_signals(self.progress_queue)
 
     def get_response(self, call_id: uuid.UUID) -> Optional[WorkerResponse]:
         while True:
@@ -242,12 +314,3 @@ class WorkerDriverProcess(object):
 
             except queue.Empty:
                 time.sleep(0.15)
-
-    def get_progress(self) -> list[ProgressResponse]:
-        progresses = []
-        try:
-            while True:
-                progresses.append(self.progress_queue.get_nowait())
-        except queue.Empty:
-            pass
-        return progresses

@@ -7,7 +7,7 @@ from PySide6.QtGui import QAction, QIcon, QFont
 from PySide6.QtGui import QTextCursor, QKeyEvent
 from PySide6.QtWidgets import QPlainTextEdit, QVBoxLayout, QWidget, QFileDialog
 from PySide6.QtWidgets import QToolBar
-from betsys import DriverCode, CheckPoint, BetSysModel
+from betsys import DriverCode, CheckPoint, BetSysModel, ObjectTypeCode
 
 from src.utils.service import BetSysService
 
@@ -106,18 +106,21 @@ class ConsoleWidget(QWidget):
     show_message = pysideSignal(str)
 
     _add_text = pysideSignal(str)
-    _get_checkpoint_object = pysideSignal(DriverCode, str, str)
+    _get_checkpoint_object = pysideSignal(DriverCode, str, list)
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
+        self._types = [
+            "DETAILS = 0",
+            "SCRIPT = 1",
+            "SIGNAL = 2",
+            "MULTI_SIGNAL = 3"
+        ]
+
         self._commands = [
             "clear",
-            "<football, hockey, volleyball>/get_match_ids",
-            "<football, hockey, volleyball>/get_script_ids",
-            "<football, hockey, volleyball>/get_signal_ids",
-            "<football, hockey, volleyball>/get_match_details/<match_id>",
-            "<football, hockey, volleyball>/get_script/<script_id>",
-            "<football, hockey, volleyball>/get_signal/<signal_id>",
+            "<football, hockey, volleyball>/get_object/<type>/<id>",
+            "<football, hockey, volleyball>/get_object_ids/<type>",
         ]
 
         self._driver_codes = {
@@ -162,7 +165,7 @@ class ConsoleWidget(QWidget):
         self._text.clear()
 
     @Slot()
-    def _get_checkpoint_obj(self, driver_code: DriverCode, command: str, arg: str) -> None:
+    def _get_checkpoint_obj(self, driver_code: DriverCode, command: str, arg: list[str]) -> None:
         def _print_text(obj: Any) -> None:
             if isinstance(obj, BetSysModel):
                 self._add_text.emit(json.dumps(obj.model_dump(mode='json'), indent=2, ensure_ascii=False))
@@ -176,7 +179,7 @@ class ConsoleWidget(QWidget):
                 driver_code,
                 CheckPoint.__name__,
                 command,
-                arg
+                *arg
             )
         else:
             BetSysService.service.get_object(
@@ -210,22 +213,29 @@ class ConsoleWidget(QWidget):
 
         command = next(commands, None)
         if command == "help":
+            obj_types = "\n".join(f"{item}" for item in self._types)
+            self.add_text(self.tr("Типы:\n{}").format(obj_types))
             information = "\n".join(f"{i}. {item}" for i, item in enumerate(self._commands, start=1))
             self.add_text(self.tr("Команды:\n{}").format(information))
         elif command == "clear":
             self.clear()
         elif command in ["football", "hockey", "volleyball"]:
             _command = next(commands, None)
-            if _command in [
-                "get_match_details",
-                "get_script",
-                "get_signal",
-                "get_match_ids",
-                "get_script_ids",
-                "get_signal_ids"
-            ]:
-                arg = next(commands, None)
-                self._get_checkpoint_object.emit(self._driver_codes.get(command), _command, arg)
+            if _command == "get_object":
+                arg1 = next(commands, None)
+                arg2 = next(commands, None)
+
+                try:
+                    arg1 = ObjectTypeCode(int(arg1))
+                finally:
+                    self._get_checkpoint_object.emit(self._driver_codes.get(command), _command, [arg1, arg2])
+            elif _command == "get_object_ids":
+                arg1 = next(commands, None)
+
+                try:
+                    arg1 = ObjectTypeCode(int(arg1))
+                finally:
+                    self._get_checkpoint_object.emit(self._driver_codes.get(command), _command, [arg1])
             else:
                 self.add_text(self.tr("Неизвестная команда: {}. Используйте команду help").format(command))
         else:

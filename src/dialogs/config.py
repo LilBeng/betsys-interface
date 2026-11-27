@@ -555,10 +555,11 @@ class DriverConfigDialog(QDialog):
         self._assistant.toggled.connect(self.change_assistant)
         self._autosave.toggled.connect(self.change_autosave)
 
-        self._misfire_time = get_time_edit(self)
-        self._update_match = get_time_edit(self)
-        self._update_teams = get_time_edit(self)
-        self._update_matches = get_time_edit(self)
+        self._misfire_grace_time = get_time_edit(self)
+        self._match_update_time = get_time_edit(self)
+        self._teams_update_deadline = get_time_edit(self)
+        self._matches_update_at = get_time_edit(self)
+        self._match_delete_time = get_time_edit(self)
         self._autosave_time = get_time_edit(self)
 
         self._path = QLineEdit()
@@ -579,25 +580,51 @@ class DriverConfigDialog(QDialog):
 
                 self._autosave_time.setTime(
                     QTime(
-                        config.autosave_config.time.hours,
-                        config.autosave_config.time.minutes,
-                        config.autosave_config.time.seconds
+                        config.autosave_config.interval.hours,
+                        config.autosave_config.interval.minutes,
+                        config.autosave_config.interval.seconds
                     )
                 )
 
             self._lang_box.setCurrentText(get_lang_name(config.lang_code))
 
-            self._misfire_time.setTime(
-                QTime(config.misfire_time.hours, config.misfire_time.minutes, config.misfire_time.seconds)
+            self._misfire_grace_time.setTime(
+                QTime(
+                    config.misfire_grace_time.hours,
+                    config.misfire_grace_time.minutes,
+                    config.misfire_grace_time.seconds
+                )
             )
-            self._update_match.setTime(
-                QTime(config.update_match.hours, config.update_match.minutes, config.update_match.seconds)
+            self._match_update_time.setTime(
+                QTime(
+                    config.match_update_time.hours,
+                    config.match_update_time.minutes,
+                    config.match_update_time.seconds
+                )
             )
-            self._update_teams.setTime(
-                QTime(config.update_teams.hours, config.update_teams.minutes, config.update_teams.seconds)
+
+            self._match_delete_time.setTime(
+                QTime(
+                    config.match_delete_time.hours,
+                    config.match_delete_time.minutes,
+                    config.match_delete_time.seconds
+                )
             )
-            self._update_matches.setTime(
-                QTime(config.update_matches.hours, config.update_matches.minutes, config.update_matches.seconds)
+
+            self._teams_update_deadline.setTime(
+                QTime(
+                    config.teams_update_deadline.hours,
+                    config.teams_update_deadline.minutes,
+                    config.teams_update_deadline.seconds
+                )
+            )
+
+            self._matches_update_at.setTime(
+                QTime(
+                    config.matches_update_at.hours,
+                    config.matches_update_at.minutes,
+                    config.matches_update_at.seconds
+                )
             )
 
         self.change_autosave(self._autosave.is_checked())
@@ -607,10 +634,11 @@ class DriverConfigDialog(QDialog):
         scheduler_layout = QFormLayout(scheduler_box)
         scheduler_layout.setSpacing(10)
         scheduler_layout.addRow(self.tr("Количество потоков:"), self._max_workers)
-        scheduler_layout.addRow(self.tr("Время задержки задачи:"), self._misfire_time)
-        scheduler_layout.addRow(self.tr("Таймер обновления матча:"), self._update_match)
-        scheduler_layout.addRow(self.tr("Таймер обновления состава:"), self._update_teams)
-        scheduler_layout.addRow(self.tr("Время загрузки матчей:"), self._update_matches)
+        scheduler_layout.addRow(self.tr("Время задержки задачи:"), self._misfire_grace_time)
+        scheduler_layout.addRow(self.tr("Таймер обновления матча:"), self._match_update_time)
+        scheduler_layout.addRow(self.tr("Таймер удаления матча:"), self._match_delete_time)
+        scheduler_layout.addRow(self.tr("Таймер обновления состава:"), self._teams_update_deadline)
+        scheduler_layout.addRow(self.tr("Время загрузки матчей:"), self._matches_update_at)
 
         folder_layout = QHBoxLayout()
         folder_layout.addWidget(self._path)
@@ -667,7 +695,7 @@ class DriverConfigDialog(QDialog):
     @property
     def config(self) -> DriverConfig:
         autosave_config = AutosaveConfig(
-            time=Time(
+            interval=Time(
                 hours=self._autosave_time.time().hour(),
                 minutes=self._autosave_time.time().minute(),
                 seconds=self._autosave_time.time().second()
@@ -689,25 +717,30 @@ class DriverConfigDialog(QDialog):
             lang_code=self._lang_box.currentData(),
             time_line_statistic=self._timeline_statistic.is_checked(),
             max_workers=self._max_workers.value(),
-            misfire_time=Time(
-                hours=self._misfire_time.time().hour(),
-                minutes=self._misfire_time.time().minute(),
-                seconds=self._misfire_time.time().second()
+            misfire_grace_time=Time(
+                hours=self._misfire_grace_time.time().hour(),
+                minutes=self._misfire_grace_time.time().minute(),
+                seconds=self._misfire_grace_time.time().second()
             ),
-            update_match=Time(
-                hours=self._update_match.time().hour(),
-                minutes=self._update_match.time().minute(),
-                seconds=self._update_match.time().second()
+            match_update_time=Time(
+                hours=self._match_update_time.time().hour(),
+                minutes=self._match_update_time.time().minute(),
+                seconds=self._match_update_time.time().second()
             ),
-            update_teams=Time(
-                hours=self._update_teams.time().hour(),
-                minutes=self._update_teams.time().minute(),
-                seconds=self._update_teams.time().second()
+            match_delete_time=Time(
+                hours=self._match_delete_time.time().hour(),
+                minutes=self._match_delete_time.time().minute(),
+                seconds=self._match_delete_time.time().second()
             ),
-            update_matches=Time(
-                hours=self._update_matches.time().hour(),
-                minutes=self._update_matches.time().minute(),
-                seconds=self._update_matches.time().second()
+            teams_update_deadline=Time(
+                hours=self._teams_update_deadline.time().hour(),
+                minutes=self._teams_update_deadline.time().minute(),
+                seconds=self._teams_update_deadline.time().second()
+            ),
+            matches_update_at=Time(
+                hours=self._matches_update_at.time().hour(),
+                minutes=self._matches_update_at.time().minute(),
+                seconds=self._matches_update_at.time().second()
             )
         )
 

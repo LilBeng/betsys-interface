@@ -28,7 +28,8 @@ from betsys import (
     CheckPoint,
     EventCode,
     SportEventDriver,
-    get_global_event_status_name
+    get_global_event_status_name,
+    ObjectTypeCode, MultiSignal
 )
 from qasync import asyncSlot
 
@@ -249,8 +250,43 @@ class SignalBorder(QFrame):
         self._select(False)
 
     @Slot()
-    def remove_finished_signals(self) -> None:
-        BetSysService.service.fing_signal_ids(self._remove_non_active_signals)
+    def create_multi_signal(self) -> None:
+        if self._signal_layout.items:
+            signal_ids = defaultdict(list)
+            for item in self._signal_layout.items[:]:
+                widget = item.widget()
+                if isinstance(widget, SignalWidget):
+                    if widget.is_checked and widget.is_active:
+                        signal_ids[widget.driver_code].append(widget.signal_id)
+
+            if len(signal_ids) > 1:
+                self.show_message.emit(self.tr(f"Невозможно объединить сигналы разных драйверов"))
+                return None
+
+            def _completed(flag: bool) -> None:
+                if flag:
+                    self.show_message.emit(
+                        self.tr("Сигнал (id={}) - зарегистрирован").format(multi_signal.multi_signal_id)
+                    )
+                else:
+                    self.show_message.emit(
+                        self.tr("Не удалось зарегистрировать сигнал (id={})").format(multi_signal.multi_signal_id))
+
+            for driver_code, ids in signal_ids.items():
+                multi_signal = MultiSignal(
+                    signal_ids=ids
+                )
+
+                BetSysService.service.get_object(
+                    _completed,
+                    driver_code,
+                    SportEventDriver.__name__,
+                    SportEventDriver.add_multi_signal.__name__,
+                    multi_signal
+                )
+
+        else:
+            self.show_message.emit(self.tr(f"Сигналы не найдены"))
 
     @Slot()
     def print_signals(self) -> None:
@@ -302,35 +338,6 @@ class SignalBorder(QFrame):
             signal_id
         )
 
-    def _remove_non_active_signals(self, signal_ids: list[str]) -> None:
-        """
-        Удалить завершенные сигналы.
-        """
-        if signal_ids:
-            items = self._signal_layout.items[:]
-            for index, item in enumerate(items, start=1):
-                widget = item.widget()
-                if isinstance(widget, SignalWidget):
-                    if widget.signal_id not in signal_ids:
-                        self._signal_layout.items.remove(item)
-                        widget.setVisible(False)
-                        widget.deleteLater()
-
-                        self._signal_layout.invalidate()
-                        self._signal_layout.update()
-                        self._signal_layout.activate()
-
-                self.update_progress.emit(index, len(items))
-
-            self.show_message.emit(self.tr(f"Сигналы завершенных матчей удалены"))
-        else:
-            if self._signal_layout.items:
-                self._signal_layout.clear()
-
-            self.show_message.emit(self.tr(f"Сигналы не найдены"))
-
-        self.update_tab_widget.emit(bool(self._signal_layout.count()))
-
     @Slot()
     def _get_match(self, match_id: str, driver_code: DriverCode) -> None:
         def _show_dialog(match_details: MatchDetails) -> None:
@@ -340,7 +347,8 @@ class SignalBorder(QFrame):
             _show_dialog,
             driver_code,
             CheckPoint.__name__,
-            CheckPoint.get_match_details.__name__,
+            CheckPoint.get_object.__name__,
+            ObjectTypeCode.DETAILS,
             match_id
         )
 

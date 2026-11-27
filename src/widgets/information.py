@@ -23,7 +23,10 @@ from betsys import (
     BetCode,
     MatchStatusCode,
     SignalTypeCode,
-    EventCode, Signal, get_driver_name
+    EventCode,
+    Signal,
+    get_driver_name,
+    ObjectTypeCode
 )
 from betsys.driver.base import Information, SportEventDriver
 from qasync import asyncSlot
@@ -176,7 +179,7 @@ class InformationWidget(QFrame):
                 case EventCode.UPDATED:
                     self._table.update_item(details)
                 case EventCode.COMPLETED:
-                    self._table.delete_item(details)
+                    self._table.update_item(details)
                 case EventCode.DELETED:
                     self._table.delete_item(details)
                 case EventCode.RESUMED:
@@ -190,9 +193,9 @@ class InformationWidget(QFrame):
 
     @Slot()
     def update_table(self) -> None:
-        def _update_table(match_details: dict[str, MatchDetails]) -> None:
+        def _update_table(match_details: list[MatchDetails]) -> None:
             if match_details:
-                self._table.set_items(match_details.values()) # noqa
+                self._table.set_items(match_details) # noqa
 
                 data = self._filters.currentData()
                 if data:
@@ -205,7 +208,8 @@ class InformationWidget(QFrame):
                 _update_table,
                 self.driver_code,
                 CheckPoint.__name__,
-                "match_details",
+                CheckPoint.get_objects.__name__,
+                ObjectTypeCode.DETAILS
             )
         else:
             self.show_message.emit(

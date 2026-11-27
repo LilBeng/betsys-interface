@@ -10,7 +10,7 @@ from betsys import (
     HEventStatusCode,
     VEventStatusCode,
     BetCode,
-    EVENT_STATUS_TYPE,
+    EventStatusType,
     OverUnderBet,
     get_bet_name,
     TeamCode,
@@ -118,7 +118,7 @@ class BaseBetLayout(QFormLayout):
         self.addRow(self.tr("Событие:"), self._event_status_codes)
 
     @property
-    def event_status_code(self) -> EVENT_STATUS_TYPE:
+    def event_status_code(self) -> EventStatusType:
         return self._event_status_codes.currentData()
 
 

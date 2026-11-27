@@ -29,7 +29,7 @@ from betsys import (
     MatchCode,
     DriverCode,
     FEventStatusCode,
-    MatchDetails
+    MatchDetails, HEventStatusCode, VEventStatusCode
 )
 
 from src.dialogs.base import BaseButtonDialog
@@ -191,11 +191,18 @@ class CreateSignalDialog(BetPropertyDialog):
             parent: Optional[QWidget] = None,
             *args, **kwargs
     ) -> None:
+        if driver_code == DriverCode.FOOTBALL:
+            event_status_code = FEventStatusCode.FULL_TIME
+        elif driver_code == DriverCode.HOCKEY:
+            event_status_code = HEventStatusCode.FULL_TIME
+        else:
+            event_status_code = VEventStatusCode.FULL_TIME
+
         self._signal = Signal(
             match_id=match.match.match_id,
             signal_property=SignalProperty(
                 bet=BothToScoreBet(
-                    event_status_code=FEventStatusCode.FULL_TIME,
+                    event_status_code=event_status_code,
                     is_both_to_score=True,
                 )
             )

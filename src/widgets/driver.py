@@ -330,9 +330,9 @@ class DriverToolBar(QToolBar):
                 self.tr("Вывести в консоль выбранные")
             )
             self._signal_menu.addSeparator()
-            self.remove_finished_signals = self._signal_menu.addAction(
-                QIcon(":/resources/icons/remove.png"),
-                self.tr("Очистить завершенные"),
+            self.create_multi_signal = self._signal_menu.addAction(
+                QIcon(":/resources/icons/plus.png"),
+                self.tr("Объединить в экспресс"),
             )
             self._signal_button.setMenu(self._signal_menu)
             self._signal_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
