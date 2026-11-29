@@ -52,7 +52,7 @@ class SportEventService(QObject):
 
     signal_event = pysideSignal(EventCode, Signal, MatchDetails, DriverCode)
     multi_signal_event = pysideSignal(EventCode, MultiSignal, list, list, DriverCode)
-    match_event = pysideSignal(EventCode, MatchDetails, DriverCode)
+    match_event = pysideSignal(EventCode, list, DriverCode)
 
     def __init__(
             self,
@@ -106,21 +106,26 @@ class SportEventService(QObject):
             **kwargs
     ) -> Optional[WorkerResponse]:
         self.update_progress.emit(-1, -1, None)
+        try:
+            response = worker.call_method_and_wait(
+                target_name, method_name, *args, timeout=60.0, **kwargs
+            )
+        except TimeoutError as exc:
+            _logger.error("Timeout: %s", exc)
+            self.status_message.emit(self.tr("Превышено время ожидания ответа от драйвера"))
+            return None
+        except Exception as exc:
+            _logger.exception("Call %s.%s failed", target_name, method_name)
+            self.status_message.emit(self.tr("Ошибка вызова драйвера: {}").format(exc))
+            return None
+        finally:
+            self.update_progress.emit(1, 1, None)
 
-        call_id = worker.call_method(target_name, method_name, *args, **kwargs)
-
-        response = worker.get_response(call_id)
-
-        self.update_progress.emit(1, 1, None)
-        if response and response.status == StatusCode.SUCCESS:
+        if response.status == StatusCode.SUCCESS:
             return response
 
-        if not response:
-            _logger.error(f"Response not found")
-            return None
-        elif response.status == StatusCode.ERROR:
-            _logger.error(f"Response error: {response.error}")
-            return None
+        _logger.error("Response error: %s", getattr(response, "error", "?"))
+        return None
 
     def _fetch_worker(self) -> None:
         for worker in self.workers.values():
@@ -170,7 +175,7 @@ class SportEventService(QObject):
                     f"(event_code={response.event_code}, "
                     f"driver_code={response.driver_code})"
                 )
-                self.match_event.emit(response.event_code, response.match, response.driver_code)
+                self.match_event.emit(response.event_code, response.matches, response.driver_code)
 
             progress_responses = worker.get_progress()
             for response in progress_responses:

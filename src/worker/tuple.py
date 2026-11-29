@@ -59,7 +59,7 @@ class MultiSignalResponse:
 class MatchResponse:
     sender: str
     event_code: EventCode
-    match: MatchDetails
+    matches: list[MatchDetails]
     driver_code: DriverCode
 
 

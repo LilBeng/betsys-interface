@@ -171,19 +171,23 @@ class InformationWidget(QFrame):
             )
 
     @Slot()
-    def update_table_item(self, code: EventCode, details: MatchDetails, driver_code: DriverCode) -> None:
+    def update_table_item(self, code: EventCode, details: list[MatchDetails], driver_code: DriverCode) -> None:
         if driver_code == self.driver_code:
             match code:
                 case EventCode.CREATED:
-                    self._table.add_item(details)
+                    self._table.set_items(details)
                 case EventCode.UPDATED:
-                    self._table.update_item(details)
+                    for match in details:
+                        self._table.update_item(match)
                 case EventCode.COMPLETED:
-                    self._table.update_item(details)
+                    for match in details:
+                        self._table.update_item(match)
                 case EventCode.DELETED:
-                    self._table.delete_item(details)
+                    for match in details:
+                        self._table.delete_item(match)
                 case EventCode.RESUMED:
-                    self._table.add_item(details)
+                    for match in details:
+                        self._table.add_item(match)
 
             data = self._filters.currentData()
             if data:
