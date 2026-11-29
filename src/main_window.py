@@ -579,4 +579,4 @@ class MainWindow(QMainWindow):
             self.show_message(self.tr("Память очищена"))
             BetSysService.service.update_progress.emit(1, 1, None)
 
-        self._worker.start(None, _clear)
+        self._worker.start(_clear)

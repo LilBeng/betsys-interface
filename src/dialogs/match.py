@@ -122,7 +122,7 @@ class MatchDetailsDAODialog(BaseDAODialog):
 
     def _start_thread(self, callback: Optional[Callable], func: Callable, *args) -> None:
         if not self._worker.is_running:
-            self._worker.start(callback, func, *args)
+            self._worker.start(func, on_success=callback, *args)
         else:
             self.show_message(self.tr("Дождитесь завершения предыдущего действия"))
 

@@ -222,7 +222,7 @@ class SportEventService(QObject):
         for worker in self._workers:
             if not worker.is_running:
                 is_running_task = True
-                worker.start(callback, func, *args)
+                worker.start(func, on_success=callback, *args)
                 break
 
         if not is_running_task:
