@@ -1,5 +1,5 @@
 [app]
-title = Betting System v.1.0.2
+title = Betting System v.1.0.3
 project_dir = .
 input_file = run.py
 exec_directory = .
