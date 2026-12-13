@@ -1,16 +1,15 @@
 import logging
 from typing import Optional, Any
 
-from PySide6.QtCore import Signal, Qt, QTimer, QModelIndex
-from PySide6.QtGui import QBrush, QColor, QPainter
+from PySide6.QtCore import Signal, Qt, QTimer, QModelIndex, QSortFilterProxyModel, QAbstractTableModel
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QTableWidget,
     QHeaderView,
     QAbstractItemView,
     QTableWidgetItem,
-    QStyledItemDelegate,
     QWidget,
-    QStyleOptionViewItem
+    QTableView
 )
 from betsys import (
     ScriptDBModel,
@@ -18,7 +17,6 @@ from betsys import (
     get_total_bet_name,
     AIPromptDBModel,
     get_signal_type_name,
-    MatchDetails,
     get_match_status_name,
     get_table_headers,
     Row, get_h2h_headers,
@@ -42,19 +40,336 @@ from src.utils.lang import AppLang
 _logger = logging.getLogger(__name__)
 
 
-class HighlightDelegate(QStyledItemDelegate):
+class MatchTableModel(QAbstractTableModel):
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._items: list[Any] = []
+        self._index: dict[str, int] = {}
+        self._highlighted: dict[str, QColor] = {}
+
+        self._columns = (
+            self.tr("Идентификатор"),
+            self.tr("Время начала"),
+            self.tr("Страна"),
+            self.tr("Лига"),
+            self.tr("Хозяева"),
+            self.tr("Гости"),
+            self.tr("Статус"),
+            self.tr("Текущая минута")
+        )
+
+        self.highlight_color = QColor(46, 90, 172)
+
+    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
+        return 0 if parent.isValid() else len(self._items)
+
+    def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:
+        return 0 if parent.isValid() else len(self._columns)
+
+    def headerData(
+            self,
+            section: int,
+            orientation: Qt.Orientation,
+            role: int = Qt.ItemDataRole.DisplayRole,
+    ) -> Any:
+        if role != Qt.ItemDataRole.DisplayRole:
+            return None
+        if orientation == Qt.Orientation.Horizontal and 0 <= section < len(self._columns):
+            return self._columns[section]
+        return None
+
+    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
+        if not index.isValid():
+            return None
+        row, col = index.row(), index.column()
+        model = self._items[row]
+
+        if role == Qt.ItemDataRole.DisplayRole:
+            return self._display(model, col)
+        if role == Qt.ItemDataRole.UserRole:
+            return model
+        if role == Qt.ItemDataRole.ToolTipRole:
+            return str(self._display(model, col))
+        if role == Qt.ItemDataRole.BackgroundRole:
+            return self._highlighted.get(model.match.match_id)
+        return None
+
+    def flags(self, index: QModelIndex) -> Qt.ItemFlag:
+        if not index.isValid():
+            return Qt.ItemFlag.NoItemFlags
+        return Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+
+    @staticmethod
+    def _display(model: Any, col: int) -> Any:
+        m = model.match
+        summary = m.match_summary
+        status_name = get_global_event_status_name(summary.event_status_code, AppLang.code)
+        current_time = summary.current_time
+
+        if col == 0:
+            return m.match_id
+        if col == 1:
+            return summary.match_datetime.strftime("%d.%m.%Y %H:%M")
+        if col == 2:
+            return m.league.country_name
+        if col == 3:
+            return m.league.league_name
+        if col == 4:
+            return m.home_team.name
+        if col == 5:
+            return m.away_team.name
+        if col == 6:
+            return get_match_status_name(summary.match_status_code, AppLang.code)
+        if col == 7:
+            return current_time if current_time != -1 else status_name
+        return None
+
+    def set_items(self, items: list[Any]) -> None:
+        self.beginResetModel()
+        self._items = list(items)
+        self._highlighted.clear()
+        self._rebuild_index()
+        self.endResetModel()
+
+    def add_items(self, items: list[Any]) -> None:
+        if not items:
+            return None
+
+        start = len(self._items)
+        self.beginInsertRows(QModelIndex(), start, start + len(items) - 1)
+        self._items.extend(items)
+        for offset, item in enumerate(items):
+            self._index[item.match.match_id] = start + offset
+
+        self.endInsertRows()
+
+    def update_items(self, items: list[Any]) -> None:
+        if not items:
+            return None
+        changed_rows: list[int] = []
+        for item in items:
+            row = self._index.get(item.match.match_id)
+            if row is None:
+                continue
+            self._items[row] = item
+            changed_rows.append(row)
+        if not changed_rows:
+            return None
+
+        self.dataChanged.emit(
+            self.index(min(changed_rows), 0),
+            self.index(max(changed_rows), self.columnCount() - 1),
+            [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.UserRole, Qt.ItemDataRole.ToolTipRole],
+        )
+
+    def delete_items(self, items: list[Any]) -> None:
+        rows = sorted(
+            (self._index[i.match.match_id] for i in items if i.match.match_id in self._index),
+            reverse=True,
+        )
+        if not rows:
+            return None
+
+        for row in rows:
+            self.beginRemoveRows(QModelIndex(), row, row)
+            del self._items[row]
+            self.endRemoveRows()
+
+        self._rebuild_index()
+
+    def clear(self) -> None:
+        self.beginResetModel()
+        self._items.clear()
+        self._index.clear()
+        self._highlighted.clear()
+        self.endResetModel()
+
+    def get_item(self, match_id: str) -> Optional[Any]:
+        row = self._index.get(match_id)
+        return None if row is None else self._items[row]
+
+    def row_of(self, match_id: str) -> Optional[int]:
+        return self._index.get(match_id)
+
+    @property
+    def items(self) -> list[Any]:
+        return self._items
+
+    def highlight(self, match_ids: set[str]) -> None:
+        changed: list[str] = []
+        for mid in match_ids:
+            if mid in self._index:
+                self._highlighted[mid] = self.highlight_color
+                changed.append(mid)
+        self._emit_background_for(changed)
+
+    def clear_highlight(self, match_ids: set[str]) -> None:
+        changed = [mid for mid in match_ids if self._highlighted.pop(mid, None) is not None]
+        self._emit_background_for(changed)
+
+    def _emit_background_for(self, match_ids: list[str]) -> None:
+        for mid in match_ids:
+            row = self._index.get(mid)
+            if row is not None:
+                self.dataChanged.emit(
+                    self.index(row, 0),
+                    self.index(row, self.columnCount() - 1),
+                    [Qt.ItemDataRole.BackgroundRole]
+                )
+
+    def _rebuild_index(self) -> None:
+        self._index = {item.match.match_id: row for row, item in enumerate(self._items)}
+
+
+class MatchFilterProxyModel(QSortFilterProxyModel):
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
-        self.highlighted_ids = {}
+        self._league_filter = None
+        self._details_filter = None
+        self._search_text = str()
+        self.setDynamicSortFilter(True)
 
-    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex) -> None:
-        model = index.data(Qt.ItemDataRole.UserRole)
-        if model is not None:
-            match_id = model.match.match_id
-            if match_id in self.highlighted_ids:
-                painter.fillRect(option.rect, QBrush(self.highlighted_ids[match_id]))
+    def set_search_text(self, text: str) -> None:
+        self._search_text = text.strip().lower()
+        self.invalidateFilter()
 
-        super().paint(painter, option, index)
+    def clear_search(self) -> None:
+        self._search_text = str()
+        self.invalidateFilter()
+
+    def filterAcceptsRow(self, source_row: int, source_parent: QModelIndex) -> bool:
+        source = self.sourceModel()
+        if source is None:
+            return True
+        index = source.index(source_row, 0, source_parent)
+        data = source.data(index, Qt.ItemDataRole.UserRole)
+        if data is None:
+            return False
+
+        if self._league_filter is not None and not self._league_filter.validate_league(data):
+            return False
+        if self._details_filter is not None and not self._details_filter.validate_match_details(data):
+            return False
+
+        if self._search_text:
+            for col in range(source.columnCount()):
+                value = source.data(source.index(source_row, col, source_parent), Qt.ItemDataRole.DisplayRole)
+                if value is not None and self._search_text in str(value).lower():
+                    return True
+            return False
+
+        return True
+
+    def set_filters(
+            self,
+            league_filter: Optional[LeagueFilter],
+            details_filter: Optional[MatchDetailsFilter],
+    ) -> None:
+        self._league_filter = league_filter
+        self._details_filter = details_filter
+        self.invalidateFilter()
+
+    def clear_filters(self) -> None:
+        self._league_filter = None
+        self._details_filter = None
+        self.invalidateFilter()
+
+
+class MatchTableWidget(QTableView):
+    update_progress = Signal(int, int)
+    show_message = Signal(str)
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._highlight_ms = 3000
+
+        self.setSortingEnabled(True)
+        self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        self.verticalHeader().setVisible(False)
+        self.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+
+        self._model = MatchTableModel(self)
+        self._proxy = MatchFilterProxyModel(self)
+        self._proxy.setSourceModel(self._model)
+        self.setModel(self._proxy)
+
+    def _schedule_highlight_clear(self, ids: set[str]) -> None:
+        timer = QTimer(self)
+        timer.setSingleShot(True)
+        timer.setInterval(self._highlight_ms)
+        timer.timeout.connect(lambda: self._clear_highlight_safe(ids))
+        timer.timeout.connect(timer.deleteLater)
+        timer.start()
+
+    def _clear_highlight_safe(self, ids: set[str]) -> None:
+        try:
+            self._model.clear_highlight(ids)
+        except RuntimeError:
+            pass
+
+    def set_items(self, items: list[Any]) -> None:
+        self._model.set_items(items)
+
+    def add_items(self, items: list[Any]) -> None:
+        self._model.add_items(items)
+
+    def add_item(self, item: Any) -> None:
+        self.add_items([item])
+
+    def update_items(self, items: list[Any]) -> None:
+        if not items:
+            return None
+        ids = {item.match.match_id for item in items}
+        self._model.update_items(items)
+        self._model.highlight(ids)
+        self._schedule_highlight_clear(ids)
+
+    def update_item(self, item: Any) -> None:
+        self.update_items([item])
+
+    def delete_items(self, items: list[Any]) -> None:
+        self._model.delete_items(items)
+
+    def delete_item(self, item: Any) -> None:
+        self.delete_items([item])
+
+    def clear(self) -> None:
+        self._model.clear()
+
+    def set_search_text(self, text: str) -> None:
+        self._proxy.set_search_text(text)
+
+    def clear_search(self) -> None:
+        self._proxy.clear_search()
+
+    def show_all_matches(self) -> None:
+        self._proxy.clear_filters()
+
+    def filter_matches(self, model: Any) -> None:
+        league_filter = LeagueFilter.decompress(model.league_filter)
+        details_filter = MatchDetailsFilter.decompress(model.match_details_filter)
+        self._proxy.set_filters(league_filter, details_filter)
+
+    @property
+    def models(self) -> list[Any]:
+        return self._model.items
+
+    def get_selected_models(self) -> list[Any]:
+        rows = {idx.row() for idx in self.selectionModel().selectedRows()}
+        result: list[Any] = []
+        for proxy_row in rows:
+            source_index = self._proxy.mapToSource(self._proxy.index(proxy_row, 0))
+            result.append(self._model.items[source_index.row()])
+        return result
+
+    def get_row_index(self, model: Any) -> Optional[int]:
+        return self._model.row_of(model.match.match_id)
+
+    def check_model(self, model: Any) -> bool:
+        return self._model.row_of(model.match.match_id) is not None
 
 
 class BaseTableWidget(QTableWidget):
@@ -97,11 +412,6 @@ class BaseTableWidget(QTableWidget):
         self._set_header_labels(self._labels)
 
     def get_selected_models(self) -> list[Any]:
-        """
-        Получить выделенные модели.
-
-        :return: Список сценариев.
-        """
         models = []
         for ranges in self.selectedRanges():
             for row in range(ranges.topRow(), ranges.bottomRow() + 1):
@@ -115,13 +425,6 @@ class BaseTableWidget(QTableWidget):
         return models
 
     def get_row_index(self, model: Any) -> Optional[int]:
-        """
-        Получить номер строки в которой содержится модель.
-
-        :param model: Сценарий.
-
-        :return: Номер строки.
-        """
         for row in range(self.rowCount()):
             item = self.item(row, 0)
             if item:
@@ -353,162 +656,6 @@ class MatchFilterTableWidget(BaseTableWidget):
                 item.setData(Qt.ItemDataRole.UserRole, model)
 
             self.show_message.emit(self.tr("Модель [{}] обновлена").format(model.id))
-
-
-class MatchTableWidget(BaseTableWidget):
-
-    def __init__(self, *args, **kwargs) -> None:
-        labels = [
-            self.tr("Идентификатор"),
-            self.tr("Время начала"),
-            self.tr("Страна"),
-            self.tr("Лига"),
-            self.tr("Хозяева"),
-            self.tr("Гости"),
-            self.tr("Статус"),
-            self.tr("Текущая минута")
-        ]
-
-        super().__init__(labels, *args, **kwargs)
-
-        self._delegate = HighlightDelegate(self)
-        self.setItemDelegate(self._delegate)
-
-    def get_row_index(self, model: MatchDetails) -> Optional[int]:
-        """
-        Получить номер строки в которой содержится модель.
-
-        :param model: Сценарий.
-
-        :return: Номер строки.
-        """
-        for row in range(self.rowCount()):
-            item = self.item(row, 0)
-            if item:
-                if item.data(Qt.ItemDataRole.UserRole).match.match_id == model.match.match_id:
-                    return row
-            else:
-                _logger.error(f"Item not found (row index {row})")
-
-    def remove_item(self, model: MatchDetails) -> None:
-        self.setSortingEnabled(False)
-
-        row_index = self.get_row_index(model)
-        self.removeRow(row_index)
-
-        self.show_message.emit(self.tr("Модель [{}] удалена").format(model.match.match_id))
-
-        self.setSortingEnabled(True)
-
-    def check_model(self, model: MatchDetails) -> bool:
-        for row_index in range(self.rowCount()):
-            item = self.item(row_index, 0)
-            if item.data(Qt.ItemDataRole.DisplayRole) == model.match.match_id:
-                return True
-
-        return False
-
-    def add_item(self, model: MatchDetails) -> None:
-        self.setSortingEnabled(False)
-
-        self.insertRow(self.rowCount())
-
-        status_name = get_global_event_status_name(model.match.match_summary.event_status_code, AppLang.code)
-        current_time = model.match.match_summary.current_time
-
-        for index, value in enumerate(
-                [
-                    model.match.match_id,
-                    model.match.match_summary.match_datetime.strftime("%d.%m.%Y %H:%M"),
-                    model.match.league.country_name,
-                    model.match.league.league_name,
-                    model.match.home_team.name,
-                    model.match.away_team.name,
-                    get_match_status_name(model.match.match_summary.match_status_code, AppLang.code),
-                    current_time if current_time != -1 else status_name
-                ]
-        ):
-            item = QTableWidgetItem(value)
-            item.setToolTip(str(value))
-            item.setData(Qt.ItemDataRole.DisplayRole, value)
-            item.setData(Qt.ItemDataRole.UserRole, model)
-
-            self.setItem(self.rowCount() - 1, index, item)
-
-        self.setSortingEnabled(True)
-
-        self.show_message.emit(self.tr("Модель [{}] добавлена").format(model.match.match_id))
-
-    def update_item(self, model: MatchDetails) -> None:
-        self.setSortingEnabled(False)
-
-        row_index = self.get_row_index(model)
-        if row_index:
-            status_name = get_global_event_status_name(model.match.match_summary.event_status_code, AppLang.code)
-            current_time = model.match.match_summary.current_time
-            for column_index, value in enumerate(
-                    [
-                        model.match.match_id,
-                        model.match.match_summary.match_datetime.strftime("%d.%m.%Y %H:%M"),
-                        model.match.league.country_name,
-                        model.match.league.league_name,
-                        model.match.home_team.name,
-                        model.match.away_team.name,
-                        get_match_status_name(model.match.match_summary.match_status_code, AppLang.code),
-                        current_time if current_time != -1 else status_name
-                    ]
-            ):
-                item = self.item(row_index, column_index)
-                item.setToolTip(str(value))
-                item.setData(Qt.ItemDataRole.DisplayRole, value)
-                item.setData(Qt.ItemDataRole.UserRole, model)
-
-            self.show_message.emit(self.tr("Модель [{}] обновлена").format(model.match.match_id))
-
-            self._delegate.highlighted_ids[model.match.match_id] = QColor(46, 90, 172)
-            self.viewport().update()
-
-            def clear():
-                self._delegate.highlighted_ids.pop(model.match.match_id, None)
-                self.viewport().update()
-
-            QTimer.singleShot(3000, clear)
-
-        self.setSortingEnabled(True)
-
-    def delete_item(self, model: MatchDetails) -> None:
-        row_index = self.get_row_index(model)
-        if row_index is not None:
-            self.removeRow(row_index)
-
-            self.show_message.emit(self.tr("Модель [{}] удалена").format(model.match.match_id))
-
-    def filter_matches(self, model: MatchFilterDBModel) -> None:
-        self.setSortingEnabled(False)
-
-        league_filter = LeagueFilter.decompress(model.league_filter)
-        match_details_filter = MatchDetailsFilter.decompress(model.match_details_filter)
-
-        for row in range(self.rowCount()):
-            found = False
-            for col in range(self.columnCount()):
-                if item := self.item(row, col):
-                    if data := item.data(Qt.ItemDataRole.UserRole):
-                        if league_filter.validate_league(data) and match_details_filter.validate_match_details(data):
-                            found = True
-                            break
-
-            self.setRowHidden(row, not found)
-
-        self.setSortingEnabled(True)
-
-    def show_all_matches(self) -> None:
-        self.setUpdatesEnabled(False)
-        try:
-            for row in range(self.rowCount()):
-                self.setRowHidden(row, False)
-        finally:
-            self.setUpdatesEnabled(True)
 
 
 class TableWidget(BaseTableWidget):

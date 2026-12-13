@@ -4,7 +4,7 @@ from typing import Optional, Any
 
 from betsys import DriverCode, MatchDetails, Signal, EventCode, MultiSignal
 
-from src.worker.code import StatusCode
+from src.process.code import StatusCode
 
 
 @dataclass
@@ -22,7 +22,7 @@ class LogEntry:
 
 
 @dataclass
-class WorkerResponse:
+class ProcessResponse:
     """
     Тип запроса.
     """

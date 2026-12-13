@@ -76,9 +76,6 @@ class CalculatorWidget(QWidget):
         self.setup_wheel_filter(self)
 
     def setup_wheel_filter(self, widget: QWidget) -> None:
-        """
-        Рекурсивно устанавливаем фильтр на все дочерние виджеты
-        """
         widget.installEventFilter(self.wheel_blocker)
         for child in widget.findChildren(QWidget):
             child.installEventFilter(self.wheel_blocker)

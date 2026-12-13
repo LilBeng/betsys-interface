@@ -37,13 +37,13 @@ class DatePickerDialog(QDialog):
         return self.calendar.selectedDate()
 
     @staticmethod
-    def get_date(*args, **kwargs) -> Optional[QDate]:
+    def get_date(parent: Optional[QWidget] = None) -> Optional[QDate]:
         """
         Получить дату.
 
         :return: Дата или None.
         """
-        dialog = DatePickerDialog(*args, **kwargs)
+        dialog = DatePickerDialog(parent=parent)
         result = dialog.exec()
         if result == QDialog.DialogCode.Accepted:
             return dialog.selected_date

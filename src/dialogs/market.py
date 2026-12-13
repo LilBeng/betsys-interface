@@ -1,9 +1,20 @@
 from typing import Optional
 
-from PySide6.QtCore import Slot
+from PySide6.QtCore import Slot, Qt
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QWidget, QComboBox, QFormLayout, QLabel, QSpinBox, QDoubleSpinBox, QLineEdit, QCheckBox, \
-    QStackedLayout, QLayout
+from PySide6.QtWidgets import (
+    QWidget,
+    QComboBox,
+    QFormLayout,
+    QLabel,
+    QSpinBox,
+    QDoubleSpinBox,
+    QLineEdit,
+    QCheckBox,
+    QStackedLayout,
+    QLayout,
+    QPushButton
+)
 from betsys import (
     MatchDetails,
     BetCode,
@@ -103,6 +114,11 @@ class MarketWidget(QWidget):
 class StackedMarketDialog(BaseDialog):
     def __init__(self, matches: list[MatchDetails], parent: Optional[QWidget] = None, *args, **kwargs) -> None:
         super().__init__(parent=parent, *args, **kwargs)
+        self.setWindowFlags(
+            Qt.WindowType.Dialog
+            | Qt.WindowType.CustomizeWindowHint
+            | Qt.WindowType.WindowSystemMenuHint
+        )
 
         self.setWindowIcon(QIcon(":/resources/icons/info.png"))
         self.setWindowTitle(self.tr("Коэффициенты"))
@@ -113,10 +129,14 @@ class StackedMarketDialog(BaseDialog):
 
         self._stacked_layout = QStackedLayout()
 
+        button = QPushButton(self.tr("Закрыть"))
+        button.clicked.connect(self.close)
+
         layout = QFormLayout(self)
         layout.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)
         layout.addRow(self.tr("Идентификатор матча:"), self._box)
         layout.addRow(self._stacked_layout)
+        layout.addWidget(button)
 
         for match in matches:
             widget = MarketWidget(match, self)

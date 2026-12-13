@@ -4,7 +4,7 @@ from typing import Optional
 
 from PySide6.QtCore import Qt, Slot, QPoint
 from PySide6.QtGui import QIcon, QAction
-from PySide6.QtWidgets import QMenu, QTabWidget, QLineEdit, QWidget
+from PySide6.QtWidgets import QMenu, QTabWidget, QLineEdit, QWidget, QSizePolicy
 from betsys import DBContext, AIPromptDBModel, MatchCode, SignalTypeCode, BetCode
 from qasync import asyncSlot
 
@@ -66,10 +66,11 @@ class PromptDAODialog(BaseDAODialog):
         self._search_input.setPlaceholderText(self.tr("Введите текст для поиска ..."))
         self._search_input.textChanged.connect(self.on_search)
 
-        self.central_layout.addWidget(self._search_input)
         self.splitter.addWidget(self.tab_widget)
 
         self.central_widget.cellDoubleClicked.connect(self.edit_models)
+
+        spacer = QWidget(sizePolicy=QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred))
 
         self.toolbar.addAction(self._create_action)
         self.toolbar.addAction(self._edit_action)
@@ -77,6 +78,8 @@ class PromptDAODialog(BaseDAODialog):
         self.toolbar.addSeparator()
         self.toolbar.addAction(self._remove_action)
         self.toolbar.addAction(self._update_action)
+        self.toolbar.addWidget(spacer)
+        self.toolbar.addWidget(self._search_input)
 
         self.start_update.connect(self.update_table)
 

@@ -1,11 +1,21 @@
 from functools import partial
 from typing import Optional
 
-from PySide6.QtCore import QSize, Slot
+from PySide6.QtCore import QSize, Slot, Qt
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QIcon, QAction
-from PySide6.QtWidgets import QStackedLayout, QComboBox, QFormLayout, QToolBar, QStatusBar, QProgressBar, QGroupBox, \
-    QHBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QStackedLayout,
+    QComboBox,
+    QFormLayout,
+    QToolBar,
+    QStatusBar,
+    QProgressBar,
+    QGroupBox,
+    QHBoxLayout,
+    QWidget,
+    QPushButton
+)
 from betsys import DBContext, BaseDAO
 from betsys.db.database import check_tables_exist, create_tables
 from qasync import asyncSlot
@@ -20,6 +30,12 @@ class TransferDialog(BaseDialog):
 
     def __init__(self, db_context: DBContext, parent: Optional[QWidget] = None, *args, **kwargs) -> None:
         super().__init__(parent=parent, *args, **kwargs)
+        self.setWindowFlags(
+            Qt.WindowType.Dialog
+            | Qt.WindowType.CustomizeWindowHint
+            | Qt.WindowType.WindowSystemMenuHint
+        )
+
         self._db_context = db_context
 
         self.setWindowTitle(self.tr("Обмен данными"))
@@ -47,6 +63,7 @@ class TransferDialog(BaseDialog):
         self._matches = Switch(size=QSize(50, 25), checked=True, parent=self)
         self._signals = Switch(size=QSize(50, 25), checked=True, parent=self)
         self._prompts = Switch(size=QSize(50, 25), checked=True, parent=self)
+        self._filters = Switch(size=QSize(50, 25), checked=True, parent=self)
 
         self._status_bar = QStatusBar(self)
 
@@ -86,12 +103,16 @@ class TransferDialog(BaseDialog):
         data_layout.addRow(self.tr("Матчи:"), self._matches)
         data_layout.addRow(self.tr("Сигналы:"), self._signals)
         data_layout.addRow(self.tr("Промты:"), self._prompts)
+        data_layout.addRow(self.tr("Фильтры:"), self._filters)
 
         config = QGroupBox(self.tr("Конфигурация"), self)
         config.setLayout(config_layout)
 
         data = QGroupBox(self.tr("Данные"), self)
         data.setLayout(data_layout)
+
+        close_button = QPushButton(self.tr("Выход"))
+        close_button.clicked.connect(self.accept)
 
         layout = QHBoxLayout()
         layout.addLayout(self._stacked_layout)
@@ -103,6 +124,7 @@ class TransferDialog(BaseDialog):
         self._layout.addRow(self._toolbar)
         self._layout.addRow(config)
         self._layout.addRow(layout)
+        self._layout.addRow(close_button)
         self._layout.addRow(self._status_bar)
 
         self.update_progress.connect(self._update_progress)
@@ -195,6 +217,9 @@ class TransferDialog(BaseDialog):
                 if self._prompts.is_checked():
                     await self._transfer(source.prompts, target.prompts, batch_size)
 
+                if self._filters.is_checked():
+                    await self._transfer(source.filters, target.filters, batch_size)
+
                 self._status_bar.showMessage(self.tr("Обмен данными завершен"), 5000)
 
                 await context.async_engine.dispose()
@@ -205,4 +230,3 @@ class TransferDialog(BaseDialog):
             self._status_bar.showMessage(self.tr("БД не выбрана"), 5000)
 
         self.finished()
-

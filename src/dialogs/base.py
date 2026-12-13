@@ -49,5 +49,11 @@ class BaseVarDialog(BaseButtonDialog):
         super().__init__(parent, *args, **kwargs)
         self._variable = variable
 
+        self.setWindowFlags(
+            Qt.WindowType.Dialog
+            | Qt.WindowType.CustomizeWindowHint
+            | Qt.WindowType.WindowSystemMenuHint
+        )
+
         self.setFixedWidth(425)
         self.setWindowTitle(get_variable_name(variable.var_code, AppLang.code))

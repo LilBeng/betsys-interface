@@ -2,7 +2,7 @@ import logging
 import queue as _queue
 from multiprocessing import Queue
 
-from src.worker.tuple import LogEntry
+from src.process.tuple import LogEntry
 
 
 class QueueHandler(logging.Handler):

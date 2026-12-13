@@ -90,7 +90,7 @@ class VariableStackWidget(QWidget):
 
     @property
     def variables(self) -> list[VARIABLE_TYPE]:
-        return [item.widget().variable for item in self._layout.items]
+        return [item.widget().variable for item in self._layout.items] # noqa
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
         event.acceptProposedAction()
@@ -103,7 +103,7 @@ class VariableStackWidget(QWidget):
     @Slot()
     def find_variable(self, name: str) -> None:
         for item in self._layout.items:
-            item.widget().setEnabled(name in item.widget().name)
+            item.widget().setEnabled(name in item.widget().name) # noqa
 
     @Slot()
     def clear_variables(self) -> None:

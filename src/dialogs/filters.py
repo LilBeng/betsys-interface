@@ -40,6 +40,12 @@ class WeekdayFilterDialog(BaseButtonDialog):
         super().__init__(parent, *args, **kwargs)
         self._weekday_filter = weekday_filter
 
+        self.setWindowFlags(
+            Qt.WindowType.Dialog
+            | Qt.WindowType.CustomizeWindowHint
+            | Qt.WindowType.WindowSystemMenuHint
+        )
+
         self.setWindowTitle(self.tr("Фильтр дней недели"))
 
         self.central_layout.setSpacing(20)
@@ -69,6 +75,12 @@ class SignalFilterDialog(BaseButtonDialog):
     def __init__(self, signal_filter: SignalFilter, parent: Optional[QWidget] = None, *args, **kwargs) -> None:
         super().__init__(parent, *args, **kwargs)
         self._signal_filter = signal_filter
+
+        self.setWindowFlags(
+            Qt.WindowType.Dialog
+            | Qt.WindowType.CustomizeWindowHint
+            | Qt.WindowType.WindowSystemMenuHint
+        )
 
         self.setWindowTitle(self.tr("Фильтр сигналов"))
 

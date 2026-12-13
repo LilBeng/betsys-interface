@@ -1,8 +1,9 @@
 import logging
 import os
+from pathlib import Path
 from typing import Optional, Union
 
-from PySide6.QtCore import Slot, Qt, QStandardPaths, QTime, QSize, QPoint
+from PySide6.QtCore import Slot, Qt, QStandardPaths, QSize, QPoint, QTime
 from PySide6.QtGui import QIcon, QRegularExpressionValidator, QAction
 from PySide6.QtWidgets import (
     QDialog,
@@ -23,22 +24,32 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QWidget,
     QToolBar,
-    QMenu, QScrollArea
+    QMenu,
+    QScrollArea
 )
 from betsys import (
     LiteDBConfig,
     PostgresDBConfig,
-    DriverConfig,
     FlashScoreConfig,
-    LangCode,
-    get_lang_name,
-    Time,
     AIAssistantConfig,
     APIClientConfig,
     DialogConfig,
     ReasoningEffortCode,
     get_reasoning_effort_name,
-    AutosaveConfig, ForeBetConfig, MetricConfig, MatchCategoryCode, get_match_category_name, PriorCode, get_prior_name
+    MetricConfig,
+    MatchCategoryCode,
+    get_match_category_name,
+    PriorCode,
+    get_prior_name,
+    MultiDriverConfig,
+    DriverCode,
+    get_driver_name,
+    DriverConfig,
+    LangCode,
+    get_lang_name,
+    AutosaveConfig,
+    Time,
+    ForeBetConfig
 )
 
 from src import CONFIG, AUTOSAVE_DIR
@@ -72,11 +83,19 @@ class LiteDBConfigBox(QGroupBox):
             parent=self
         )
 
+        self._create_config = create_icon_push_button(
+            icon=QIcon(":/resources/icons/plus.png"),
+            tooltip=self.tr("Создать БД"),
+            parent=self
+        )
+
         self._add_config.clicked.connect(self.open_file_dialog)
+        self._create_config.clicked.connect(self.create_file_dialog)
 
         self._layout = QHBoxLayout()
         self._layout.addWidget(self._path)
         self._layout.addWidget(self._add_config)
+        self._layout.addWidget(self._create_config)
 
         self._box_layout = QFormLayout(self)
         self._box_layout.addRow(self.tr("Путь к файлу:"), self._layout)
@@ -96,6 +115,20 @@ class LiteDBConfigBox(QGroupBox):
         )
 
         if file_name:
+            self._path.setText(file_name)
+
+    def create_file_dialog(self) -> None:
+        file_name, _ = QFileDialog.getSaveFileName(
+            self,
+            self.tr("Создание базы данных"),
+            QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation),
+            self.tr("База данных (*.db);;Все файлы (*)"),
+        )
+
+        if file_name:
+            path = Path(file_name)
+            path.touch(exist_ok=True)
+
             self._path.setText(file_name)
 
 
@@ -153,12 +186,20 @@ class DAOConfigDialog(QDialog):
     Конфигурация БД.
     """
 
-    def __init__(self, config: Optional[Union[LiteDBConfig, PostgresDBConfig]] = None, *args, **kwargs) -> None:
-        super().__init__(*args, **kwargs)
-
+    def __init__(
+            self,
+            config: Optional[Union[LiteDBConfig, PostgresDBConfig]] = None,
+            parent: Optional[QWidget] = None,
+            *args,
+            **kwargs
+    ) -> None:
+        super().__init__(parent=parent, *args, **kwargs)
+        self.setWindowFlags(
+            Qt.WindowType.Dialog
+            | Qt.WindowType.CustomizeWindowHint
+            | Qt.WindowType.WindowSystemMenuHint
+        )
         self.setWindowTitle(self.tr("Настройка конфигурации"))
-        self.setWindowIcon(QIcon(":/resources/icons/config.png"))
-        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
 
         self._db = QComboBox(self)
         for text in ["SQLite", "PostgreSQL"]:
@@ -240,6 +281,7 @@ class ScraperGroupBox(QGroupBox):
         super().__init__(*args, **kwargs)
 
         self.setTitle(self.tr("Доступ к Flashscore"))
+        self.setMinimumHeight(300)
 
         self._table = QTableWidget(0, 2)
         self._table.horizontalHeader().setStretchLastSection(True)
@@ -501,11 +543,7 @@ class MetricConfigBox(QGroupBox):
         )
 
 
-class DriverConfigDialog(QDialog):
-    """
-    Конфигурация драйвера.
-    """
-
+class DriverConfigWidget(QWidget):
     def __init__(
             self,
             config: Optional[DriverConfig] = None,
@@ -514,10 +552,6 @@ class DriverConfigDialog(QDialog):
             **kwargs
     ) -> None:
         super().__init__(parent=parent, *args, **kwargs)
-
-        self.setWindowTitle(self.tr("Настройка конфигурации"))
-        self.setWindowIcon(QIcon(":/resources/icons/config.png"))
-        self.setFixedWidth(750)
 
         self._scraper_box = ScraperGroupBox(config.scraper_config if config else None, parent=self)
 
@@ -655,17 +689,6 @@ class DriverConfigDialog(QDialog):
         driver_layout.addRow(self.tr("Таймер:"), self._autosave_time)
         driver_layout.addRow(self.tr("Папка:"), folder_layout)
 
-        apply_button = QPushButton(self.tr("Применить"))
-        apply_button.clicked.connect(self.accept)
-
-        cancel_button = QPushButton(self.tr("Отмена"))
-        cancel_button.clicked.connect(self.reject)
-
-        layout_button = QHBoxLayout()
-        layout_button.setAlignment(Qt.AlignmentFlag.AlignRight)
-        layout_button.addWidget(apply_button)
-        layout_button.addWidget(cancel_button)
-
         self.scroll_area = QScrollArea()
         self.scroll_area.setWidgetResizable(True)
 
@@ -684,7 +707,6 @@ class DriverConfigDialog(QDialog):
 
         main_layout = QVBoxLayout(self)
         main_layout.addWidget(self.scroll_area)
-        main_layout.addLayout(layout_button)
 
         # Создаем и устанавливаем фильтр
         self.wheel_blocker = WheelBlocker()
@@ -780,3 +802,73 @@ class DriverConfigDialog(QDialog):
         widget.installEventFilter(self.wheel_blocker)
         for child in widget.findChildren(QWidget):
             child.installEventFilter(self.wheel_blocker)
+
+
+class MultiDriverConfigDialog(QDialog):
+    def __init__(
+            self,
+            multi_config: MultiDriverConfig,
+            parent: Optional[QWidget] = None,
+            *args,
+            **kwargs
+    ) -> None:
+        super().__init__(parent=parent, *args, **kwargs)
+        self.setWindowFlags(
+            Qt.WindowType.Dialog
+            | Qt.WindowType.CustomizeWindowHint
+            | Qt.WindowType.WindowSystemMenuHint
+        )
+        self.setWindowTitle(self.tr("Настройка конфигурации"))
+        self.setFixedWidth(750)
+
+        self._configs = QComboBox(self)
+        self._stacked_layout = QStackedLayout()
+
+        icons = {
+            DriverCode.FOOTBALL: QIcon(":/resources/icons/football.png"),
+            DriverCode.HOCKEY: QIcon(":/resources/icons/hockey.png"),
+            DriverCode.VOLLEYBALL: QIcon(":/resources/icons/volleyball.png")
+        }
+
+        for driver_code in DriverCode:
+            self._configs.addItem(icons.get(driver_code), get_driver_name(driver_code, AppLang.code), driver_code)
+            if multi_config:
+                config = multi_config.configs.get(driver_code)
+            else:
+                config = None
+
+            self._stacked_layout.addWidget(DriverConfigWidget(config, self))
+
+        self._configs.setCurrentIndex(self._stacked_layout.currentIndex())
+
+        self._configs.currentIndexChanged.connect(self.change_index)
+
+        apply_button = QPushButton(self.tr("Применить"))
+        apply_button.clicked.connect(self.accept)
+
+        cancel_button = QPushButton(self.tr("Отмена"))
+        cancel_button.clicked.connect(self.reject)
+
+        layout_button = QHBoxLayout()
+        layout_button.setAlignment(Qt.AlignmentFlag.AlignRight)
+        layout_button.addWidget(apply_button)
+        layout_button.addWidget(cancel_button)
+
+        self._layout = QFormLayout(self)
+        self._layout.addWidget(self._configs)
+        self._layout.addRow(self._stacked_layout)
+        self._layout.addRow(layout_button)
+
+    @property
+    def configs(self) -> dict[DriverCode, DriverConfig]:
+        configs = {}
+        for index, driver_code in enumerate(DriverCode):
+            widget = self._stacked_layout.widget(index)
+            if isinstance(widget, DriverConfigWidget):
+                configs[driver_code] = widget.config
+
+        return configs
+
+    @Slot()
+    def change_index(self, index: int) -> None:
+        self._stacked_layout.setCurrentIndex(index)

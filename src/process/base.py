@@ -21,18 +21,18 @@ from betsys import (
     MultiSignal,
     PostgresDBConfig,
     Signal,
-    SportEventDriver,
+    SportEventDriver
 )
 
-from src.worker.code import StatusCode
-from src.worker.handler import QueueHandler
-from src.worker.tuple import (
+from src.process.code import StatusCode
+from src.process.handler import QueueHandler
+from src.process.tuple import (
     LogEntry,
     MatchResponse,
     MultiSignalResponse,
     ProgressResponse,
     SignalResponse,
-    WorkerResponse,
+    ProcessResponse
 )
 
 _logger = logging.getLogger(__name__)
@@ -42,8 +42,8 @@ _SHUTDOWN_TARGET = "__shutdown__"
 _SHUTDOWN_METHOD = "__shutdown__"
 
 
-class WorkerDriverProcess(object):
-    SHUTDOWN_GRACE_SECONDS: float = 1.0
+class DriverProcess(object):
+    SHUTDOWN_GRACE_SECONDS: float = 0
 
     def __init__(
         self,
@@ -67,7 +67,7 @@ class WorkerDriverProcess(object):
         self.progress_queue: mp.Queue = ctx.Queue(maxsize=maxsize)
 
         self._process = ctx.Process(
-            target=WorkerDriverProcess._run,
+            target=DriverProcess._run,
             args=(
                 driver_code,
                 db_config,
@@ -139,27 +139,27 @@ class WorkerDriverProcess(object):
             driver = SportEventDriver(driver_code, db_context, driver_config)
 
             driver.signal_event.connect(
-                partial(WorkerDriverProcess._connected_signal, signals_queue),
+                partial(DriverProcess._connected_signal, signals_queue),
                 weak=False
             )
             driver.multi_signal_event.connect(
                 partial(
-                    WorkerDriverProcess._connected_multi_signal,
+                    DriverProcess._connected_multi_signal,
                     multi_signals_queue,
                 ),
                 weak=False
             )
             driver.match_event.connect(
-                partial(WorkerDriverProcess._connected_match_signal, matches_queue),
+                partial(DriverProcess._connected_match_signal, matches_queue),
                 weak=False
             )
             driver.progress_updated.connect(
-                partial(WorkerDriverProcess._connected_progress, progress_queue),
+                partial(DriverProcess._connected_progress, progress_queue),
                 weak=False
             )
 
             loop.create_task(
-                WorkerDriverProcess._command_listener(
+                DriverProcess._command_listener(
                     driver, commands_queue, resources_queue
                 )
             )
@@ -217,7 +217,7 @@ class WorkerDriverProcess(object):
         match: MatchDetails,
         driver_code: DriverCode
     ) -> None:
-        WorkerDriverProcess._safe_put(
+        DriverProcess._safe_put(
             signal_queue,
             SignalResponse(
                 sender=sender,
@@ -238,7 +238,7 @@ class WorkerDriverProcess(object):
         matches: list[MatchDetails],
         driver_code: DriverCode
     ) -> None:
-        WorkerDriverProcess._safe_put(
+        DriverProcess._safe_put(
             multi_signals_queue,
             MultiSignalResponse(
                 sender=sender,
@@ -258,7 +258,7 @@ class WorkerDriverProcess(object):
         matches: list[MatchDetails],
         driver_code: DriverCode
     ) -> None:
-        WorkerDriverProcess._safe_put(
+        DriverProcess._safe_put(
             matches_queue,
             MatchResponse(
                 sender=sender,
@@ -276,7 +276,7 @@ class WorkerDriverProcess(object):
         max_value: int,
         driver_code: DriverCode
     ) -> None:
-        WorkerDriverProcess._safe_put(
+        DriverProcess._safe_put(
             progress_queue,
             ProgressResponse(
                 sender=sender,
@@ -292,7 +292,7 @@ class WorkerDriverProcess(object):
 
         while True:
             try:
-                worker_response: WorkerResponse = await loop.run_in_executor(
+                worker_response: ProcessResponse = await loop.run_in_executor(
                     None, commands_queue.get
                 )
             except asyncio.CancelledError:
@@ -305,13 +305,13 @@ class WorkerDriverProcess(object):
                 worker_response.target == _SHUTDOWN_TARGET
                 or worker_response.method == _SHUTDOWN_METHOD
             ):
-                WorkerDriverProcess._safe_put(resources_queue, worker_response)
+                DriverProcess._safe_put(resources_queue, worker_response)
                 loop.stop()
                 return None
 
             # Обработка вызова
             try:
-                obj = WorkerDriverProcess._resolve_target(
+                obj = DriverProcess._resolve_target(
                     driver, worker_response.target
                 )
                 if obj is None:
@@ -337,7 +337,7 @@ class WorkerDriverProcess(object):
                 worker_response.status = StatusCode.ERROR
                 worker_response.error = repr(exc)
 
-            WorkerDriverProcess._safe_put(resources_queue, worker_response)
+            DriverProcess._safe_put(resources_queue, worker_response)
 
     @staticmethod
     def _resolve_target(driver: SportEventDriver, target_name: str) -> Optional[Any]:
@@ -353,7 +353,7 @@ class WorkerDriverProcess(object):
         self._reader_started.set()
         while not self._reader_stop.is_set():
             try:
-                resp: WorkerResponse = self.resources_queue.get(timeout=0.5)
+                resp: ProcessResponse = self.resources_queue.get(timeout=0.5)
             except queue.Empty:
                 continue
             except (EOFError, OSError, ValueError):
@@ -377,7 +377,7 @@ class WorkerDriverProcess(object):
         call_id = uuid.uuid4()
 
         self.commands_queue.put(
-            WorkerResponse(
+            ProcessResponse(
                 call_id=call_id,
                 target=target_name,
                 method=method_name,
@@ -395,14 +395,14 @@ class WorkerDriverProcess(object):
             *args,
             timeout: float = 60.0,
             **kwargs
-    ) -> WorkerResponse:
+    ) -> ProcessResponse:
         if not self._process.is_alive():
             raise RuntimeError(f"WorkerDriverProcess[{self._driver_code}] is not alive")
 
         try:
             pickle.dumps((args, kwargs), protocol=pickle.HIGHEST_PROTOCOL)
         except Exception as exc:
-            raise TypeError(f"args/kwargs for {target_name}.{method_name} are not picklable: {exc!r}") from exc
+            raise TypeError(f"args/kwargs for {target_name}.{method_name} are not pickle: {exc!r}") from exc
 
         call_id = uuid.uuid4()
         fut: concurrent.futures.Future = concurrent.futures.Future()
@@ -411,7 +411,7 @@ class WorkerDriverProcess(object):
 
         try:
             self.commands_queue.put(
-                WorkerResponse(
+                ProcessResponse(
                     call_id=call_id,
                     target=target_name,
                     method=method_name,
@@ -435,7 +435,7 @@ class WorkerDriverProcess(object):
                 f"(driver={self._driver_code}, call_id={call_id})"
             )
 
-    def get_response(self, call_id: uuid.UUID) -> Optional[WorkerResponse]:
+    def get_response(self, call_id: uuid.UUID) -> Optional[ProcessResponse]:
         with self._pending_lock:
             fut = self._pending.get(call_id)
         if fut is None:
@@ -478,7 +478,7 @@ class WorkerDriverProcess(object):
         if self._process.is_alive():
             try:
                 self.commands_queue.put(
-                    WorkerResponse(
+                    ProcessResponse(
                         call_id=uuid.uuid4(),
                         target=_SHUTDOWN_TARGET,
                         method=_SHUTDOWN_METHOD,
@@ -505,7 +505,7 @@ class WorkerDriverProcess(object):
 
         self._reader_stop.set()
         if self._reader_thread.is_alive():
-            self._reader_thread.join(timeout=1.0)
+            self._reader_thread.join(timeout=self.SHUTDOWN_GRACE_SECONDS)
 
         with self._pending_lock:
             pending = list(self._pending.values())

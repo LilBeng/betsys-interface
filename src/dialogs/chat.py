@@ -14,19 +14,30 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QPushButton,
     QTextEdit,
-    QMenu
+    QMenu,
+    QComboBox,
+    QFormLayout,
+    QStackedWidget
 )
-from betsys import Message, get_role_name, RoleCode, SportEventDriver, Signal, DriverCode, MessageObjectCode, \
+from betsys import (
+    Message,
+    get_role_name,
+    RoleCode,
+    SportEventDriver,
+    Signal,
+    DriverCode,
+    MessageObjectCode,
     MatchDetails
+)
 
 from src.utils.lang import AppLang
-from src.utils.service import BetSysService
+from src.utils.service import MultiWidgetService
 
 
 class MessageBubble(QFrame):
     delete = pysideSignal(QWidget, Message)
 
-    def __init__(self, message: Message, parent, *args, **kwargs) -> None:
+    def __init__(self, message: Message, parent: Optional[QWidget] = None, *args, **kwargs) -> None:
 
         super().__init__(parent=parent, *args, **kwargs)
         self.message = message
@@ -90,7 +101,7 @@ class MessageBubble(QFrame):
 
 class MessageViewer(QDialog):
     def __init__(self, driver_code: DriverCode, parent: Optional[QWidget] = None):
-        super().__init__(parent)
+        super().__init__(parent=parent)
 
         self._driver_code = driver_code
 
@@ -230,7 +241,10 @@ class SignalMessageViewer(MessageViewer):
         self.setUpdatesEnabled(False)
         for msg in signal.messages:
             self.add_message_bubble(msg)
+
         self.setUpdatesEnabled(True)
+
+        self._service = MultiWidgetService.get(self._driver_code)
 
     def add_message(self) -> None:
         content = self.input_text.toPlainText().strip()
@@ -244,26 +258,22 @@ class SignalMessageViewer(MessageViewer):
 
         self.scroll_to_bottom()
 
-        BetSysService.service.get_object(
-            None,
-            self._driver_code,
+        self._service.get_object(
             SportEventDriver.__name__,
             SportEventDriver.add_message.__name__,
             MessageObjectCode.SIGNAL,
-            self._signal.signal_id,
+            self._signal.match_id,
             msg
         )
 
     def clear_messages(self) -> None:
         self._signal.messages.clear()
 
-        BetSysService.service.get_object(
-            None,
-            self._driver_code,
+        self._service.get_object(
             SportEventDriver.__name__,
             SportEventDriver.clear_messages.__name__,
             MessageObjectCode.SIGNAL,
-            self._signal.signal_id,
+            self._signal.signal_id
         )
 
         while self.messages_layout.count():
@@ -282,9 +292,7 @@ class SignalMessageViewer(MessageViewer):
 
             self._signal.messages.remove(message)
 
-            BetSysService.service.get_object(
-                None,
-                self._driver_code,
+            self._service.get_object(
                 SportEventDriver.__name__,
                 SportEventDriver.remove_message.__name__,
                 MessageObjectCode.SIGNAL,
@@ -301,7 +309,10 @@ class MatchMessageViewer(MessageViewer):
         self.setUpdatesEnabled(False)
         for msg in details.messages:
             self.add_message_bubble(msg)
+
         self.setUpdatesEnabled(True)
+
+        self._service = MultiWidgetService.get(self._driver_code)
 
     def add_message(self) -> None:
         content = self.input_text.toPlainText().strip()
@@ -315,9 +326,7 @@ class MatchMessageViewer(MessageViewer):
 
         self.scroll_to_bottom()
 
-        BetSysService.service.get_object(
-            None,
-            self._driver_code,
+        self._service.get_object(
             SportEventDriver.__name__,
             SportEventDriver.add_message.__name__,
             MessageObjectCode.MATCH,
@@ -328,13 +337,11 @@ class MatchMessageViewer(MessageViewer):
     def clear_messages(self) -> None:
         self._details.messages.clear()
 
-        BetSysService.service.get_object(
-            None,
-            self._driver_code,
+        self._service.get_object(
             SportEventDriver.__name__,
             SportEventDriver.clear_messages.__name__,
             MessageObjectCode.MATCH,
-            self._details.match.match_id,
+            self._details.match.match_id
         )
 
         while self.messages_layout.count():
@@ -353,12 +360,40 @@ class MatchMessageViewer(MessageViewer):
 
             self._details.messages.remove(message)
 
-            BetSysService.service.get_object(
-                None,
-                self._driver_code,
+            self._service.get_object(
                 SportEventDriver.__name__,
                 SportEventDriver.remove_message.__name__,
                 MessageObjectCode.MATCH,
                 self._details.match.match_id,
                 message
             )
+
+
+class MultiMatchMessageViewer(QDialog):
+    def __init__(self, details: [MatchDetails], driver_code: DriverCode, parent: Optional[QWidget] = None):
+        super().__init__(parent=parent)
+        self.setWindowTitle(self.tr("Сообщения"))
+        self.setWindowIcon(QIcon(":/resources/icons/dialog.png"))
+        self.resize(900, 700)
+
+        self._box = QComboBox(self)
+        self._box.addItems([match.match.match_id for match in details])
+        self._box.currentIndexChanged.connect(self._changed)
+
+        self._stacked = QStackedWidget(self)
+
+        layout = QFormLayout(self)
+        layout.addRow(self.tr("Идентификатор матча:"), self._box)
+        layout.addRow(self._stacked)
+
+        for match in details:
+            widget = MatchMessageViewer(match, driver_code, self)
+            widget.setWindowFlags(Qt.WindowType.Widget)
+
+            self._stacked.addWidget(widget)
+
+    @Slot()
+    def _changed(self, index: int) -> None:
+        self._stacked.setCurrentIndex(index)
+
+

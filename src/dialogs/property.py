@@ -29,7 +29,9 @@ from betsys import (
     MatchCode,
     DriverCode,
     FEventStatusCode,
-    MatchDetails, HEventStatusCode, VEventStatusCode
+    MatchDetails,
+    HEventStatusCode,
+    VEventStatusCode
 )
 
 from src.dialogs.base import BaseButtonDialog
@@ -116,6 +118,12 @@ class BetPropertyDialog(BaseButtonDialog):
         super().__init__(parent, *args, **kwargs)
 
         self._signal_property = signal_property
+
+        self.setWindowFlags(
+            Qt.WindowType.Dialog
+            | Qt.WindowType.CustomizeWindowHint
+            | Qt.WindowType.WindowSystemMenuHint
+        )
 
         self.setWindowTitle(self.tr("Параметры сигнала"))
 
@@ -223,6 +231,12 @@ class PromptDialog(BaseButtonDialog):
     def __init__(self, model: AIPromptDBModel, parent: Optional[QWidget] = None, *args, **kwargs) -> None:
         super().__init__(parent=parent, *args, **kwargs)
         self._model = model
+
+        self.setWindowFlags(
+            Qt.WindowType.Dialog
+            | Qt.WindowType.CustomizeWindowHint
+            | Qt.WindowType.WindowSystemMenuHint
+        )
 
         self.setWindowTitle(self.tr("Параметры матча"))
 

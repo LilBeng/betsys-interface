@@ -13,15 +13,17 @@ class ColorWidget(QWidget):
         palette.setColor(QPalette.ColorRole.Window, color)
         self.setPalette(palette)
 
-        icon_label = QLabel(self)
-        icon_label.setPixmap(icon.pixmap(icon_size))
+        icon_label = QLabel(self, pixmap=icon.pixmap(icon_size))
 
-        text_label = QLabel(title, self)
-        font = text_label.font()
+        self._text_label = QLabel(title, self)
+        font = self._text_label.font()
         font.setBold(True)
-        text_label.setFont(font)
+        self._text_label.setFont(font)
 
         self.central_layout = QHBoxLayout(self)
         self.central_layout.addWidget(icon_label, alignment=Qt.AlignmentFlag.AlignLeft)
-        self.central_layout.addWidget(text_label, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.central_layout.addWidget(self._text_label, alignment=Qt.AlignmentFlag.AlignLeft)
         self.central_layout.addStretch()
+
+    def set_title(self, title: str) -> None:
+        self._text_label.setText(title)

@@ -1,0 +1,2 @@
+[tool.pyside6-project]
+files = ["run.py"]

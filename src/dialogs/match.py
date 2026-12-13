@@ -149,6 +149,9 @@ class MatchDetailsDAODialog(BaseDAODialog):
                 self.tr("Загружен сценарий: {} - {}").format(script.id, script.description)
             )
 
+        if not scripts:
+            self.central_widget.appendPlainText(self.tr("Сценарии не найдены"))
+
         self._scripts.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._run_analyze.setEnabled(bool(scripts))
         self._scripts.setEnabled(bool(scripts))

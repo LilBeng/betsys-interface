@@ -1,10 +1,15 @@
 def singleton(cls):
-    class SingletonMeta(type):
+    base_meta = type(cls)
+
+    class SingletonMeta(base_meta):
         _instances = {}
 
-        def __call__(cls, *args, **kwargs):
-            if cls not in cls._instances:
-                cls._instances[cls] = super().__call__(*args, **kwargs)
-            return cls._instances[cls]
+        def __call__(self, *args, **kwargs):
+            if self not in self._instances:
+                self._instances[self] = super().__call__(*args, **kwargs)
+            return self._instances[self]
 
-    return SingletonMeta(cls.__name__, cls.__bases__, dict(cls.__dict__))
+    new_cls = SingletonMeta(cls.__name__, cls.__bases__, dict(cls.__dict__))
+    new_cls.__module__ = cls.__module__
+    new_cls.__qualname__ = cls.__qualname__
+    return new_cls

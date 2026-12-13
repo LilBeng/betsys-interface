@@ -1,4 +1,8 @@
 *.cfg
 *.ini
+*.pem
+*.lic
+*.txt
 *log
 *qrc
+
