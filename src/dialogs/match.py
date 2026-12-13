@@ -1,7 +1,7 @@
 from typing import Optional, Callable
 
 from PySide6.QtCore import QThread, QSize, Slot
-from PySide6.QtGui import QIcon, QAction, Qt, QScreen
+from PySide6.QtGui import QIcon, QAction, Qt, QScreen, QGuiApplication
 from PySide6.QtWidgets import (
     QPlainTextEdit,
     QLabel,
@@ -198,7 +198,13 @@ class MatchDetailsDialog(BaseDialog):
     ) -> None:
         super().__init__(parent=parent, *args, **kwargs)
 
-        self.setGeometry(0, 0, 800, 600)
+        screen = QGuiApplication.primaryScreen()
+        available = screen.availableGeometry()
+
+        width = int(available.width() * 0.8)
+        height = int(available.height() * 0.8)
+
+        self.resize(width, height)
 
         geo = self.frameGeometry()
         geo.moveCenter(QScreen.availableGeometry(QApplication.primaryScreen()).center())

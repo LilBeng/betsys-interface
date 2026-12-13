@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Optional
 
 from PySide6.QtCore import Qt, QTimer, QPoint, Signal as pysideSignal, Slot
-from PySide6.QtGui import QFont, QIcon, QShortcut, QKeySequence
+from PySide6.QtGui import QFont, QIcon, QShortcut, QKeySequence, QGuiApplication
 from PySide6.QtWidgets import (
     QFrame,
     QSizePolicy,
@@ -107,7 +107,17 @@ class MessageViewer(QDialog):
 
         self.setWindowTitle(self.tr("Сообщения"))
         self.setWindowIcon(QIcon(":/resources/icons/dialog.png"))
-        self.resize(900, 700)
+
+        screen = QGuiApplication.primaryScreen()
+        available = screen.availableGeometry()
+
+        width = int(available.width() * 0.7)
+        height = int(available.height() * 0.7)
+
+        x = available.x() + (available.width() - width) // 2
+        y = available.y() + (available.height() - height) // 2
+
+        self.setGeometry(x, y, width, height)
 
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)
@@ -374,7 +384,14 @@ class MultiMatchMessageViewer(QDialog):
         super().__init__(parent=parent)
         self.setWindowTitle(self.tr("Сообщения"))
         self.setWindowIcon(QIcon(":/resources/icons/dialog.png"))
-        self.resize(900, 700)
+
+        screen = QGuiApplication.primaryScreen()
+        available = screen.availableGeometry()
+
+        width = int(available.width() * 0.7)
+        height = int(available.height() * 0.7)
+
+        self.resize(width, height)
 
         self._box = QComboBox(self)
         self._box.addItems([match.match.match_id for match in details])
