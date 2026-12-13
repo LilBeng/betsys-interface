@@ -1,11 +1,10 @@
-import ctypes
 import logging
 from functools import partial
 from pathlib import Path
 from typing import Optional
 
 from PySide6.QtCore import Qt, QSettings, QByteArray, Slot, QSize, QThread, QPoint
-from PySide6.QtGui import QIcon, QCloseEvent, QAction
+from PySide6.QtGui import QIcon, QCloseEvent, QAction, QGuiApplication
 from PySide6.QtWidgets import (
     QMainWindow,
     QDockWidget,
@@ -21,7 +20,7 @@ from betsys import (
     get_driver_name
 )
 from py_rizmi import LicenseGate
-from qasync import asyncSlot, QApplication
+from qasync import asyncSlot
 
 from src import ERRORS, DISPLAY, DRIVER, CONFIG
 from src.dialogs.config import MultiDriverConfigDialog, DAOConfigDialog
@@ -65,7 +64,16 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"Betting System [BetSys v.{__version__}]")
         self.setWindowIcon(QIcon(":/resources/icons/bet_sys.png"))
 
-        self.setGeometry(0, 0, 800, 600)
+        screen = QGuiApplication.primaryScreen()
+        available = screen.availableGeometry()
+
+        width = int(available.width() * 0.9)
+        height = int(available.height() * 0.9)
+
+        x = available.x() + (available.width() - width) // 2
+        y = available.y() + (available.height() - height) // 2
+
+        self.setGeometry(x, y, width, height)
 
         self._signals = BetSysSignal()
 
@@ -96,6 +104,13 @@ class MainWindow(QMainWindow):
 
         self.tabifyDockWidget(self.log_dock, self.console_dock)
         self.log_dock.raise_()
+
+        total = self.width()
+        self.resizeDocks(
+            [self.log_dock, self.console_dock],
+            [int(total * 0.6), int(total * 0.4)],
+            Qt.Orientation.Horizontal
+        )
 
         self.status_toolbar = StatusToolBar(self)
         self.status_toolbar.show_license.triggered.connect(self.show_license)

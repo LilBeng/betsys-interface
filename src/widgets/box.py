@@ -128,7 +128,6 @@ class PropertyGroupBox(QGroupBox):
     @Slot()
     def show_match_filter(self) -> None:
         dialog = MatchFilterDialog(self._script.match_filter, self)
-        dialog.resize(800, 800)
         dialog.exec()
 
     @Slot()

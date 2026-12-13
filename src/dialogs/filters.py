@@ -1,7 +1,7 @@
 from typing import Optional
 
 from PySide6.QtCore import Slot, QSize, QPoint
-from PySide6.QtGui import Qt, QIcon, QColor, QAction
+from PySide6.QtGui import Qt, QIcon, QColor, QAction, QGuiApplication
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -190,6 +190,17 @@ class MatchFilterDialog(BaseButtonDialog):
     def __init__(self, match_filter: MatchDetailsFilter, parent: Optional[QWidget] = None, *args, **kwargs) -> None:
         super().__init__(parent, *args, **kwargs)
         self._match_filter = match_filter
+
+        screen = QGuiApplication.primaryScreen()
+        available = screen.availableGeometry()
+
+        width = int(available.width() * 0.9)
+        height = int(available.height() * 0.9)
+
+        x = available.x() + (available.width() - width) // 2
+        y = available.y() + (available.height() - height) // 2
+
+        self.setGeometry(x, y, width, height)
 
         self.setWindowTitle(self.tr("Фильтр матчей"))
 

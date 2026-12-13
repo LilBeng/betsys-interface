@@ -1,7 +1,7 @@
 from typing import Any, Optional
 
 from PySide6.QtCore import Signal, Slot, QSize, Qt
-from PySide6.QtGui import QIcon, QScreen
+from PySide6.QtGui import QIcon, QScreen, QGuiApplication
 from PySide6.QtWidgets import QDialog, QApplication, QStatusBar, QProgressBar, QVBoxLayout, QToolBar, QWidget, QSplitter
 from betsys import DBContext, LeagueDBModel, ScriptDBModel, AIPromptDBModel, MatchDetailsDBModel, MatchFilterDBModel
 
@@ -29,7 +29,16 @@ class BaseDAODialog(QDialog):
         self.setWindowTitle(title)
         self.setWindowIcon(icon)
 
-        self.setGeometry(0, 0, 800, 600)
+        screen = QGuiApplication.primaryScreen()
+        available = screen.availableGeometry()
+
+        width = int(available.width() * 0.65)
+        height = int(available.height() * 0.65)
+
+        x = available.x() + (available.width() - width) // 2
+        y = available.y() + (available.height() - height) // 2
+
+        self.setGeometry(x, y, width, height)
 
         geo = self.frameGeometry()
         geo.moveCenter(QScreen.availableGeometry(QApplication.primaryScreen()).center())

@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Optional, Union
 
 from PySide6.QtCore import Slot, Qt, QStandardPaths, QSize, QPoint, QTime
-from PySide6.QtGui import QIcon, QRegularExpressionValidator, QAction
+from PySide6.QtGui import QIcon, QRegularExpressionValidator, QAction, QGuiApplication
 from PySide6.QtWidgets import (
     QDialog,
     QFormLayout,
@@ -819,7 +819,14 @@ class MultiDriverConfigDialog(QDialog):
             | Qt.WindowType.WindowSystemMenuHint
         )
         self.setWindowTitle(self.tr("Настройка конфигурации"))
-        self.setFixedWidth(750)
+
+        screen = QGuiApplication.primaryScreen()
+        available = screen.availableGeometry()
+
+        width = int(available.width() * 0.3)
+        height = int(available.height() * 0.7)
+
+        self.setFixedSize(width, height)
 
         self._configs = QComboBox(self)
         self._stacked_layout = QStackedLayout()
