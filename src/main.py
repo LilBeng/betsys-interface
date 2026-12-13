@@ -6,7 +6,7 @@ import traceback
 from multiprocessing import set_start_method, freeze_support
 from typing import Optional, Union
 
-from PySide6.QtCore import QTranslator, QLibraryInfo, Qt, QProcess, QFile, QTextStream
+from PySide6.QtCore import QTranslator, Qt, QProcess, QFile, QTextStream
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 from betsys import LiteDBConfig, DBContext, PostgresDBConfig, create_tables
@@ -101,12 +101,8 @@ def run() -> None:
     font = QFont("Segoe UI", 12)
     app.setFont(font)
 
-    translator = QTranslator()
-    translator.load("qt_ru", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath))
-    app.installTranslator(translator)
-
     qt_base_translator = QTranslator()
-    qt_base_translator.load("qtbase_ru", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath))
+    qt_base_translator.load(":/resources/translate/qtbase_ru.qm")
     app.installTranslator(qt_base_translator)
 
     gate = LicenseGate(
