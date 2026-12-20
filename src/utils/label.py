@@ -14,6 +14,8 @@ class Label(QLabel):
 
         self.setText(text)
 
+        self.setToolTip(text)
+
     def setText(self, text: str) -> None:
         self._full_text = text
         self._update_elision()
