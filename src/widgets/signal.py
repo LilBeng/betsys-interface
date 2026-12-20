@@ -34,6 +34,7 @@ from src.dialogs.chat import SignalMessageViewer
 from src.dialogs.market import StackedMarketDialog
 from src.dialogs.match import MatchDetailsDialog
 from src.utils.color import GREEN, RED, BLUE, GRAPHITE
+from src.utils.label import Label
 from src.utils.lang import AppLang
 from src.utils.service import MultiWidgetService
 from src.utils.signal import BetSysSignal
@@ -97,34 +98,34 @@ class SignalWidget(QFrame):
         center_layout.addRow(self.tr("Статус матча:"), self._status_label)
         center_layout.addRow(
             self.tr("Тип сигнала:"),
-            QLabel(get_signal_type_name(signal.signal_property.signal_type_code, AppLang.code))
+            Label(get_signal_type_name(signal.signal_property.signal_type_code, AppLang.code))
         )
         center_layout.addRow(
             self.tr("Приоритет:"),
-            QLabel(get_priority_name(signal.signal_property.priority_code, AppLang.code))
+            Label(get_priority_name(signal.signal_property.priority_code, AppLang.code))
         )
         center_layout.addRow(
             self.tr("Лига:"),
-            QLabel(f"{match_details.match.league.country_name.capitalize()}: {match_details.match.league.league_name}")
+            Label(f"{match_details.match.league.country_name.capitalize()}: {match_details.match.league.league_name}")
         )
         center_layout.addRow(
             self.tr("Игра:"),
-            QLabel(f"{match_details.match.home_team.name} - {match_details.match.away_team.name}")
+            Label(f"{match_details.match.home_team.name} - {match_details.match.away_team.name}")
         )
         center_layout.addRow(
             self.tr("Ставка:"),
-            QLabel(f"{signal.signal_property.bet.format_reports(True, AppLang.code)}")
+            Label(f"{signal.signal_property.bet.format_reports(True, AppLang.code)}")
         )
 
         if signal.signal_property.bet.odds:
-            center_layout.addRow(self.tr("Коэффициенты:"), QLabel(f"{signal.signal_property.bet.get_odds_reports()}"))
+            center_layout.addRow(self.tr("Коэффициенты:"), Label(f"{signal.signal_property.bet.get_odds_reports()}"))
         else:
             center_layout.addRow(self.tr("Коэффициенты:"), QLabel(self.tr("Нет данных")))
 
         if signal.signal_property.bet.probabilities:
             center_layout.addRow(
                 self.tr("Вероятности:"),
-                QLabel(f"{signal.signal_property.bet.get_probability_reports(AppLang.code)}")
+                Label(f"{signal.signal_property.bet.get_probability_reports(AppLang.code)}")
             )
         else:
             center_layout.addRow(self.tr("Вероятности:"), QLabel(self.tr("Нет данных")))
@@ -417,11 +418,11 @@ class MultiSignalWidget(QFrame):
                                 f"{match.match.home_team.name} - {match.match.away_team.name} "
                                 f"({match.match.league.country_name.capitalize()}: {match.match.league.league_name})"
                             )
-                            center_layout.addRow(self.tr("Игра:"), QLabel(text))
+                            center_layout.addRow(self.tr("Игра:"), Label(text))
 
                             center_layout.addRow(
                                 self.tr("Ставка:"),
-                                QLabel(f"{signal.signal_property.bet.format_reports(True, AppLang.code)}")
+                                Label(f"{signal.signal_property.bet.format_reports(True, AppLang.code)}")
                             )
 
                             status_label = QLabel()
@@ -434,7 +435,7 @@ class MultiSignalWidget(QFrame):
                             probabilities.append(signal.signal_property.bet.get_probability(ValueCode.MAX))
 
         if odds:
-            center_layout.insertRow(1, self.tr("Коэффициент:"), QLabel(f"{self.format_product_partial(odds)}"))
+            center_layout.insertRow(1, self.tr("Коэффициент:"), Label(f"{self.format_product_partial(odds)}"))
         else:
             center_layout.insertRow(1, self.tr("Коэффициент:"), QLabel(self.tr("Нет данных")))
 
@@ -442,7 +443,7 @@ class MultiSignalWidget(QFrame):
             center_layout.insertRow(
                 2,
                 self.tr("Вероятность:"),
-                QLabel(f"{self.format_product_partial(probabilities, True)}")
+                Label(f"{self.format_product_partial(probabilities, True)}")
             )
         else:
             center_layout.insertRow(2, self.tr("Вероятность:"), QLabel(self.tr("Нет данных")))
